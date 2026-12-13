@@ -107,10 +107,6 @@ dependencies {
 
   // Force jopt-simple to 5.0.4: Mojang ships this version but transitive dependencies request 6.0+.
   implementation('net.sf.jopt-simple:jopt-simple:5.0.4') { version { strictly '5.0.4' } }
-
-  if (rootProject.findProperty('clientRuntimeTest')?.isClientTestRun()) {
-    runtimeOnly rootProject.clientRuntimeTest.toolkitCoordinate('forge')
-  }
 }
 
 tasks.named('compileJava', JavaCompile).configure {
@@ -145,6 +141,8 @@ processResources {
 }
 
 jar {
+  exclude 'data/*/test_instance/**'
+
   manifest {
     attributes([
         "Specification-Title"     : "${project.mod_name}",

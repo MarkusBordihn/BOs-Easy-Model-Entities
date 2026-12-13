@@ -21,7 +21,11 @@ package de.markusbordihn.easymodelentities.item;
 
 import de.markusbordihn.easymodelentities.data.profile.EasyModelEntityProfile;
 import de.markusbordihn.easymodelentities.data.profile.ModelType;
+import de.markusbordihn.easymodelentities.data.renderprofile.EasyModelRenderProfile;
+import de.markusbordihn.easymodelentities.data.renderprofile.ModelRenderProfileStatus;
+import de.markusbordihn.easymodelentities.profile.EasyModelProfileService;
 import de.markusbordihn.easymodelentities.registry.EasyModelServices;
+import de.markusbordihn.easymodelentities.renderprofile.EasyModelRenderProfileService;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -43,12 +47,26 @@ public final class EasyModelItemTooltip {
     tooltip.accept(
         Component.literal(profileId.get().toString()).withStyle(ChatFormatting.DARK_GRAY));
 
-    Optional<EasyModelEntityProfile> profile =
-        EasyModelServices.profileService().getProfile(profileId.get());
+    EasyModelProfileService profileService = EasyModelServices.profileService();
+    Optional<EasyModelEntityProfile> profile = profileService.getProfile(profileId.get());
     if (profile.isEmpty()) {
+      if (!profileService.getProfiles().isEmpty()) {
+        tooltip.accept(
+            Component.translatable("tooltip.easy_model_entities.unknown_profile")
+                .withStyle(ChatFormatting.RED));
+      }
+      appendRenderWarning(profileId.get(), tooltip);
       return;
     }
+
     EasyModelEntityProfile value = profile.get();
+    if (!value.isActive()) {
+      tooltip.accept(
+          Component.translatable(
+                  "tooltip.easy_model_entities.invalid_profile", value.status().name())
+              .withStyle(ChatFormatting.RED));
+    }
+    appendRenderWarning(value.renderProfileId(), tooltip);
 
     tooltip.accept(
         Component.translatable(
@@ -79,6 +97,28 @@ public final class EasyModelItemTooltip {
           Component.translatable("tooltip.easy_model_entities.version", value.version())
               .withStyle(ChatFormatting.DARK_GRAY));
     }
+  }
+
+  private static void appendRenderWarning(
+      Identifier renderProfileId, Consumer<Component> tooltip) {
+    EasyModelRenderProfileService renderProfileService = EasyModelServices.renderProfileService();
+    if (renderProfileService.getRenderProfiles().isEmpty()) {
+      return;
+    }
+
+    Optional<EasyModelRenderProfile> renderProfile =
+        renderProfileService.getRenderProfile(renderProfileId);
+    if (renderProfile.isPresent() && renderProfile.get().isRenderable()) {
+      return;
+    }
+
+    String status =
+        renderProfile
+            .map(unrenderableProfile -> unrenderableProfile.status().name())
+            .orElse(ModelRenderProfileStatus.MISSING_RENDER_PROFILE.name());
+    tooltip.accept(
+        Component.translatable("tooltip.easy_model_entities.not_renderable", status)
+            .withStyle(ChatFormatting.RED));
   }
 
   private static String format(float value) {

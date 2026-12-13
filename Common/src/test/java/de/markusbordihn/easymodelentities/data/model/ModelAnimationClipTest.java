@@ -60,14 +60,72 @@ class ModelAnimationClipTest {
   }
 
   @Test
-  void stepKeyframeHoldsPreviousValueUntilItsTime() {
+  void stepKeyframeHoldsItsValueUntilTheNextKeyframe() {
+    ModelAnimationBoneTrack track =
+        rotationTrack(
+            new ModelAnimationKeyframe(0.0f, new Vec3f(1.0f, 0.0f, 0.0f), true),
+            new ModelAnimationKeyframe(1.0f, new Vec3f(5.0f, 0.0f, 0.0f), false));
+
+    assertEquals(1.0f, track.rotationAt(0.9f).x(), DELTA);
+    assertEquals(5.0f, track.rotationAt(1.0f).x(), DELTA);
+  }
+
+  @Test
+  void stepOnTheLaterKeyframeDoesNotStopTheInterpolationTowardsIt() {
     ModelAnimationBoneTrack track =
         rotationTrack(
             new ModelAnimationKeyframe(0.0f, new Vec3f(1.0f, 0.0f, 0.0f), false),
             new ModelAnimationKeyframe(1.0f, new Vec3f(5.0f, 0.0f, 0.0f), true));
 
-    assertEquals(1.0f, track.rotationAt(0.9f).x(), DELTA);
-    assertEquals(5.0f, track.rotationAt(1.0f).x(), DELTA);
+    assertEquals(3.0f, track.rotationAt(0.5f).x(), DELTA);
+  }
+
+  @Test
+  void catmullRomKeyframesCurveThroughTheirNeighbours() {
+    ModelAnimationBoneTrack track =
+        rotationTrack(
+            smoothKeyframe(0.0f, 0.0f),
+            smoothKeyframe(1.0f, 10.0f),
+            smoothKeyframe(2.0f, 0.0f));
+
+    assertEquals(5.625f, track.rotationAt(0.5f).x(), DELTA);
+    assertEquals(10.0f, track.rotationAt(1.0f).x(), DELTA);
+    assertEquals(5.625f, track.rotationAt(1.5f).x(), DELTA);
+  }
+
+  @Test
+  void keyframeWithPreAndPostValueJumpsAtItsTime() {
+    ModelAnimationBoneTrack track =
+        rotationTrack(
+            new ModelAnimationKeyframe(
+                0.0f,
+                new Vec3f(0.0f, 0.0f, 0.0f),
+                new Vec3f(10.0f, 0.0f, 0.0f),
+                ModelAnimationInterpolation.LINEAR),
+            new ModelAnimationKeyframe(1.0f, new Vec3f(20.0f, 0.0f, 0.0f), false));
+
+    assertEquals(0.0f, track.rotationAt(0.0f).x(), DELTA);
+    assertEquals(15.0f, track.rotationAt(0.5f).x(), DELTA);
+  }
+
+  @Test
+  void scaleInterpolatesAndDefaultsToOne() {
+    ModelAnimationBoneTrack track =
+        new ModelAnimationBoneTrack(
+            List.of(),
+            List.of(),
+            List.of(
+                new ModelAnimationKeyframe(0.0f, new Vec3f(1.0f, 1.0f, 1.0f), false),
+                new ModelAnimationKeyframe(1.0f, new Vec3f(3.0f, 2.0f, 1.0f), false)));
+
+    assertEquals(new Vec3f(2.0f, 1.5f, 1.0f), track.scaleAt(0.5f));
+    assertEquals(new Vec3f(1.0f, 1.0f, 1.0f), rotationTrack().scaleAt(0.5f));
+  }
+
+  private static ModelAnimationKeyframe smoothKeyframe(float time, float value) {
+    Vec3f vector = new Vec3f(value, 0.0f, 0.0f);
+    return new ModelAnimationKeyframe(
+        time, vector, vector, ModelAnimationInterpolation.CATMULLROM);
   }
 
   @Test
@@ -88,9 +146,9 @@ class ModelAnimationClipTest {
             List.of(
                 new ModelAnimationKeyframe(0.0f, new Vec3f(4.0f, 6.0f, 8.0f), false),
                 new ModelAnimationKeyframe(1.0f, new Vec3f(8.0f, 10.0f, 12.0f), false)));
-    float[] sample = new float[8];
+    float[] sample = new float[ModelAnimationBoneTrack.SAMPLE_SIZE + 1];
 
-    track.sample(0.5f, sample, 1);
+    track.sample(0.5f, false, sample, 1);
 
     Vec3f rotation = track.rotationAt(0.5f);
     Vec3f position = track.positionAt(0.5f);
@@ -100,14 +158,21 @@ class ModelAnimationClipTest {
     assertEquals(position.x(), sample[4], DELTA);
     assertEquals(position.y(), sample[5], DELTA);
     assertEquals(position.z(), sample[6], DELTA);
+    assertEquals(1.0f, sample[7], DELTA);
+    assertEquals(1.0f, sample[8], DELTA);
+    assertEquals(1.0f, sample[9], DELTA);
   }
 
   @Test
   void allocationFreeSampleRejectsAnInvalidDestinationRange() {
     ModelAnimationBoneTrack track = new ModelAnimationBoneTrack(List.of(), List.of());
 
-    assertThrows(IllegalArgumentException.class, () -> track.sample(0.0f, new float[5], 0));
-    assertThrows(IllegalArgumentException.class, () -> track.sample(0.0f, new float[6], -1));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> track.sample(0.0f, false, new float[ModelAnimationBoneTrack.SAMPLE_SIZE - 1], 0));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> track.sample(0.0f, false, new float[ModelAnimationBoneTrack.SAMPLE_SIZE], -1));
   }
 
   @Test
