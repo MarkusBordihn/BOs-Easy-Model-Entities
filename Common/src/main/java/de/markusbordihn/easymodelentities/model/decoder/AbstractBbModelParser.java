@@ -44,6 +44,7 @@ import de.markusbordihn.easymodelentities.data.model.FaceUv;
 import de.markusbordihn.easymodelentities.data.model.ModelAnimationBoneTrack;
 import de.markusbordihn.easymodelentities.data.model.ModelAnimationClip;
 import de.markusbordihn.easymodelentities.data.model.ModelAnimationClips;
+import de.markusbordihn.easymodelentities.data.model.ModelAnimationInterpolation;
 import de.markusbordihn.easymodelentities.data.model.ModelAnimationKeyframe;
 import de.markusbordihn.easymodelentities.data.model.ModelAnimationVariants;
 import de.markusbordihn.easymodelentities.data.model.ModelCubeFace;
@@ -76,6 +77,9 @@ public abstract class AbstractBbModelParser {
   private static final Logger log = LogManager.getLogger(Constants.LOG_NAME);
   private static final float MAX_ABSOLUTE_MODEL_VALUE = 100_000.0f;
   private static final int BUFFER_SIZE = 8192;
+  private static final String ROTATION_CHANNEL = "rotation";
+  private static final String POSITION_CHANNEL = "position";
+  private static final String SCALE_CHANNEL = "scale";
 
   protected static byte[] readModelBytes(Resource resource) throws EasyModelDecodeException {
     try (InputStream inputStream = resource.open();
@@ -183,9 +187,10 @@ public abstract class AbstractBbModelParser {
       if (clipName.isEmpty()) {
         continue;
       }
-      boolean customName = !ModelAnimationClips.isStandardBase(clipName);
+      boolean customName = !ModelAnimationClips.playsAutomatically(clipName);
       try {
-        ModelAnimationClip clip = parseAnimationClip(clipName, animationObject, groupsByUuid);
+        ModelAnimationClip clip =
+            parseAnimationClip(clipName, animationObject, groupsByUuid, issues);
         if (clip != null) {
           clips.put(clipName, clip);
           if (customName) {
@@ -208,6 +213,8 @@ public abstract class AbstractBbModelParser {
                   + String.join(", ", customNames)
                   + ": only the standard clips "
                   + String.join(", ", ModelAnimationClips.STANDARD)
+                  + " and "
+                  + ModelAnimationClips.SHOULDER
                   + " are played automatically; custom clips are played by name via the API."));
     }
     logAnimationVariants(clips);
@@ -216,7 +223,10 @@ public abstract class AbstractBbModelParser {
   }
 
   private static ModelAnimationClip parseAnimationClip(
-      String clipName, JsonObject animationObject, Map<String, RawGroup> groupsByUuid)
+      String clipName,
+      JsonObject animationObject,
+      Map<String, RawGroup> groupsByUuid,
+      List<ModelRenderProfileValidationIssue> issues)
       throws EasyModelDecodeException {
     boolean loop = "loop".equals(optionalString(animationObject, "loop", "once"));
     float length = optionalNonNegativeFloat(animationObject, "length", 0.0f);
@@ -227,6 +237,8 @@ public abstract class AbstractBbModelParser {
     }
 
     Map<String, ModelAnimationBoneTrack> boneTracks = new LinkedHashMap<>();
+    List<String> skippedKeyframes = new ArrayList<>();
+    Set<String> bezierBoneNames = new LinkedHashSet<>();
     for (Map.Entry<String, JsonElement> animatorEntry :
         animatorsElement.getAsJsonObject().entrySet()) {
       if (!animatorEntry.getValue().isJsonObject()) {
@@ -243,12 +255,35 @@ public abstract class AbstractBbModelParser {
       if (boneName.isEmpty()) {
         continue;
       }
-      ModelAnimationBoneTrack boneTrack = parseBoneTrack(animatorObject);
+      ModelAnimationBoneTrack boneTrack =
+          parseBoneTrack(animatorObject, boneName, skippedKeyframes, bezierBoneNames);
       if (boneTrack != null && !boneTrack.isEmpty()) {
         boneTracks.put(boneName, boneTrack);
       }
     }
 
+    if (!bezierBoneNames.isEmpty()) {
+      issues.add(
+          warning(
+              "animations",
+              "Animation clip "
+                  + clipName
+                  + " uses bezier keyframes on "
+                  + String.join(", ", bezierBoneNames)
+                  + ", they play as linear; use smooth (catmullrom) for curves."));
+    }
+    if (!skippedKeyframes.isEmpty()) {
+      issues.add(
+          warning(
+              "animations",
+              "Skipped "
+                  + skippedKeyframes.size()
+                  + " keyframe(s) of animation clip "
+                  + clipName
+                  + ", the rest of the clip still plays: "
+                  + skippedKeyframes.get(0)
+                  + (skippedKeyframes.size() > 1 ? " (and more)" : "")));
+    }
     if (boneTracks.isEmpty()) {
       return null;
     }
@@ -261,8 +296,11 @@ public abstract class AbstractBbModelParser {
     return new ModelAnimationClip(clipName, length, loop, framesPerSecond, boneTracks);
   }
 
-  private static ModelAnimationBoneTrack parseBoneTrack(JsonObject animatorObject)
-      throws EasyModelDecodeException {
+  private static ModelAnimationBoneTrack parseBoneTrack(
+      JsonObject animatorObject,
+      String boneName,
+      List<String> skippedKeyframes,
+      Set<String> bezierBoneNames) {
     JsonElement keyframesElement = animatorObject.get("keyframes");
     if (keyframesElement == null || !keyframesElement.isJsonArray()) {
       return null;
@@ -270,22 +308,51 @@ public abstract class AbstractBbModelParser {
 
     List<ModelAnimationKeyframe> rotationKeyframes = new ArrayList<>();
     List<ModelAnimationKeyframe> positionKeyframes = new ArrayList<>();
+    List<ModelAnimationKeyframe> scaleKeyframes = new ArrayList<>();
     for (JsonElement keyframeElement : keyframesElement.getAsJsonArray()) {
-      JsonObject keyframeObject = requireObjectElement(keyframeElement, "keyframes");
-      String channel = optionalString(keyframeObject, "channel", "");
-      boolean rotationChannel = "rotation".equals(channel);
-      if (!rotationChannel && !"position".equals(channel)) {
-        continue;
+      try {
+        JsonObject keyframeObject = requireObjectElement(keyframeElement, "keyframes");
+        String channel = optionalString(keyframeObject, "channel", "");
+        List<ModelAnimationKeyframe> channelKeyframes =
+            switch (channel) {
+              case ROTATION_CHANNEL -> rotationKeyframes;
+              case POSITION_CHANNEL -> positionKeyframes;
+              case SCALE_CHANNEL -> scaleKeyframes;
+              default -> null;
+            };
+        if (channelKeyframes == null) {
+          continue;
+        }
+        float time = optionalNonNegativeFloat(keyframeObject, "time", 0.0f);
+        String interpolationName = optionalString(keyframeObject, "interpolation", "linear");
+        if ("bezier".equals(interpolationName)) {
+          bezierBoneNames.add(boneName);
+        }
+        JsonArray dataPoints = keyframeDataPoints(keyframeObject);
+        boolean uniformScale = optionalBoolean(keyframeObject, "uniform", false);
+        Vec3f value = keyframeValue(dataPoints.get(0), channel, uniformScale);
+        Vec3f postValue =
+            dataPoints.size() > 1 ? keyframeValue(dataPoints.get(1), channel, uniformScale) : value;
+        channelKeyframes.add(
+            new ModelAnimationKeyframe(
+                time, value, postValue, keyframeInterpolation(interpolationName)));
+      } catch (EasyModelDecodeException exception) {
+        skippedKeyframes.add("bone " + boneName + ": " + exception.getMessage());
       }
-      float time = optionalNonNegativeFloat(keyframeObject, "time", 0.0f);
-      boolean step = "step".equals(optionalString(keyframeObject, "interpolation", "linear"));
-      Vec3f value = keyframeDataPoint(keyframeObject, rotationChannel);
-      (rotationChannel ? rotationKeyframes : positionKeyframes)
-          .add(new ModelAnimationKeyframe(time, value, step));
     }
 
     return new ModelAnimationBoneTrack(
-        sortedKeyframes(rotationKeyframes), sortedKeyframes(positionKeyframes));
+        sortedKeyframes(rotationKeyframes),
+        sortedKeyframes(positionKeyframes),
+        sortedKeyframes(scaleKeyframes));
+  }
+
+  private static ModelAnimationInterpolation keyframeInterpolation(String interpolationName) {
+    return switch (interpolationName) {
+      case "step" -> ModelAnimationInterpolation.STEP;
+      case "catmullrom" -> ModelAnimationInterpolation.CATMULLROM;
+      default -> ModelAnimationInterpolation.LINEAR;
+    };
   }
 
   private static List<ModelAnimationKeyframe> sortedKeyframes(
@@ -294,7 +361,7 @@ public abstract class AbstractBbModelParser {
     return keyframes;
   }
 
-  private static Vec3f keyframeDataPoint(JsonObject keyframeObject, boolean rotationChannel)
+  private static JsonArray keyframeDataPoints(JsonObject keyframeObject)
       throws EasyModelDecodeException {
     JsonElement dataPointsElement = keyframeObject.get("data_points");
     if (dataPointsElement == null
@@ -302,26 +369,40 @@ public abstract class AbstractBbModelParser {
         || dataPointsElement.getAsJsonArray().isEmpty()) {
       throw new EasyModelDecodeException("Keyframe is missing data_points.");
     }
-    JsonElement dataPointElement = dataPointsElement.getAsJsonArray().get(0);
+    return dataPointsElement.getAsJsonArray();
+  }
+
+  private static Vec3f keyframeValue(
+      JsonElement dataPointElement, String channel, boolean uniformScale)
+      throws EasyModelDecodeException {
     if (!dataPointElement.isJsonObject()) {
       throw new EasyModelDecodeException("Keyframe data_points must contain objects.");
     }
     JsonObject dataPoint = dataPointElement.getAsJsonObject();
-    float x = keyframeAxisValue(dataPoint, "x");
-    float y = keyframeAxisValue(dataPoint, "y");
-    float z = keyframeAxisValue(dataPoint, "z");
-    if (rotationChannel) {
+    if (SCALE_CHANNEL.equals(channel)) {
+      float x = keyframeAxisValue(dataPoint, "x", 1.0f);
+      if (uniformScale) {
+        return new Vec3f(x, x, x);
+      }
+
+      return new Vec3f(
+          x, keyframeAxisValue(dataPoint, "y", 1.0f), keyframeAxisValue(dataPoint, "z", 1.0f));
+    }
+    float x = keyframeAxisValue(dataPoint, "x", 0.0f);
+    float y = keyframeAxisValue(dataPoint, "y", 0.0f);
+    float z = keyframeAxisValue(dataPoint, "z", 0.0f);
+    if (ROTATION_CHANNEL.equals(channel)) {
       return new Vec3f(
           -(float) Math.toRadians(x), -(float) Math.toRadians(y), (float) Math.toRadians(z));
     }
     return new Vec3f(-x, -y, z);
   }
 
-  private static float keyframeAxisValue(JsonObject dataPoint, String axis)
+  private static float keyframeAxisValue(JsonObject dataPoint, String axis, float defaultValue)
       throws EasyModelDecodeException {
     JsonElement value = dataPoint.get(axis);
     if (value == null || value.isJsonNull()) {
-      return 0.0f;
+      return defaultValue;
     }
     if (value.isJsonPrimitive()) {
       JsonPrimitive primitive = value.getAsJsonPrimitive();
@@ -333,7 +414,7 @@ public abstract class AbstractBbModelParser {
       if (primitive.isString()) {
         String stringValue = primitive.getAsString().trim();
         if (stringValue.isEmpty()) {
-          return 0.0f;
+          return defaultValue;
         }
         try {
           float floatValue = Float.parseFloat(stringValue);
@@ -341,7 +422,9 @@ public abstract class AbstractBbModelParser {
           return floatValue;
         } catch (NumberFormatException exception) {
           throw new EasyModelDecodeException(
-              "Keyframe expression \"" + stringValue + "\" is not supported.");
+              "Keyframe expression \""
+                  + stringValue
+                  + "\" is not supported, Molang expressions cannot be played; use plain numbers.");
         }
       }
     }
@@ -568,9 +651,17 @@ public abstract class AbstractBbModelParser {
     }
   }
 
+  private static boolean isUnsupportedElementReference(
+      JsonElement outlinerElement, Set<String> unsupportedElementUuids) {
+    return outlinerElement.isJsonPrimitive()
+        && outlinerElement.getAsJsonPrimitive().isString()
+        && unsupportedElementUuids.contains(outlinerElement.getAsString());
+  }
+
   private static DecodedModelPart convertNode(
       JsonObject node,
       Map<String, RawElement> elementsByUuid,
+      Set<String> unsupportedElementUuids,
       Map<String, RawGroup> groupsByUuid,
       RawGroup parentGroup,
       int depth,
@@ -600,6 +691,9 @@ public abstract class AbstractBbModelParser {
         throw new EasyModelDecodeException("Outliner children must be an array.");
       }
       for (JsonElement childElement : childrenElement.getAsJsonArray()) {
+        if (isUnsupportedElementReference(childElement, unsupportedElementUuids)) {
+          continue;
+        }
         if (childElement.isJsonPrimitive() && childElement.getAsJsonPrimitive().isString()) {
           RawElement rawElement = elementsByUuid.get(childElement.getAsString());
           if (rawElement == null) {
@@ -617,6 +711,7 @@ public abstract class AbstractBbModelParser {
                 convertNode(
                     childNode,
                     elementsByUuid,
+                    unsupportedElementUuids,
                     groupsByUuid,
                     group,
                     depth + 1,
@@ -1041,12 +1136,17 @@ public abstract class AbstractBbModelParser {
     validateAnimationBudget(root, issues);
     validateSourceBudgets(groupsArray.size(), elementsArray.size());
 
-    Map<String, RawElement> elementsByUuid = parseElements(elementsArray, issues);
+    Set<String> unsupportedElementUuids = new HashSet<>();
+    Map<String, RawElement> elementsByUuid =
+        parseElements(elementsArray, unsupportedElementUuids, issues);
     Map<String, RawGroup> groupsByUuid = parseGroups(groupsArray);
     Map<String, ModelAnimationClip> animations = parseAnimations(root, groupsByUuid, issues);
     List<DecodedModelPart> rootParts = new ArrayList<>();
     Set<String> referencedElements = new HashSet<>();
     for (JsonElement outlinerElement : outlinerArray) {
+      if (isUnsupportedElementReference(outlinerElement, unsupportedElementUuids)) {
+        continue;
+      }
       if (!outlinerElement.isJsonObject()) {
         throw new EasyModelDecodeException(
             "Outliner entry "
@@ -1061,6 +1161,7 @@ public abstract class AbstractBbModelParser {
           convertNode(
               outlinerElement.getAsJsonObject(),
               elementsByUuid,
+              unsupportedElementUuids,
               groupsByUuid,
               null,
               1,
@@ -1077,14 +1178,21 @@ public abstract class AbstractBbModelParser {
   }
 
   private Map<String, RawElement> parseElements(
-      JsonArray elementsArray, List<ModelRenderProfileValidationIssue> issues)
+      JsonArray elementsArray,
+      Set<String> unsupportedElementUuids,
+      List<ModelRenderProfileValidationIssue> issues)
       throws EasyModelDecodeException {
     Map<String, RawElement> elementsByUuid = new LinkedHashMap<>();
+    List<String> unsupportedElementNames = new ArrayList<>();
     for (JsonElement element : elementsArray) {
       JsonObject elementObject = requireObjectElement(element, "elements");
       String type = optionalString(elementObject, "type", "cube");
       if (!"cube".equals(type)) {
-        throw new EasyModelDecodeException("Unsupported Blockbench element type " + type + ".");
+        String uuid = requiredString(elementObject, "uuid");
+        unsupportedElementUuids.add(uuid);
+        unsupportedElementNames.add(
+            optionalString(elementObject, "name", uuid) + " (" + type + ")");
+        continue;
       }
       float[] from = requiredFloatArray(elementObject, "from");
       float[] to = requiredFloatArray(elementObject, "to");
@@ -1112,6 +1220,16 @@ public abstract class AbstractBbModelParser {
       }
     }
 
+    if (!unsupportedElementNames.isEmpty()) {
+      issues.add(
+          warning(
+              "model",
+              "Ignoring "
+                  + unsupportedElementNames.size()
+                  + " element(s) that are not cubes, only cubes are rendered: "
+                  + String.join(", ", unsupportedElementNames)
+                  + "."));
+    }
     return elementsByUuid;
   }
 

@@ -22,17 +22,18 @@ package de.markusbordihn.easymodelentities.network.shoulder;
 import java.util.Map;
 import java.util.Objects;
 import java.util.WeakHashMap;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
 
 // Minecraft 1.21.11 syncs only the parrot variant of a shoulder entity to clients, never its NBT.
 public final class EasyModelShoulderNetwork {
 
   public static final int PROTOCOL_VERSION = 1;
 
-  private static final Map<ServerPlayer, ClientboundEasyModelShoulderPacket> SENT_PACKETS =
-      new WeakHashMap<>();
+  private static final Map<ServerPlayer, SentShoulderPacket> SENT_PACKETS = new WeakHashMap<>();
 
   private static volatile Sender sender = Sender.NONE;
 
@@ -45,14 +46,23 @@ public final class EasyModelShoulderNetwork {
   public static void tick(MinecraftServer server) {
     for (ServerPlayer player : server.getPlayerList().getPlayers()) {
       ClientboundEasyModelShoulderPacket packet = packet(player);
-      ClientboundEasyModelShoulderPacket sentPacket = SENT_PACKETS.get(player);
-      if (packet.equals(sentPacket) || (sentPacket == null && isEmpty(packet))) {
+      if (isSyncedInCurrentLevel(player, packet)) {
         continue;
       }
 
-      SENT_PACKETS.put(player, packet);
+      SENT_PACKETS.put(player, new SentShoulderPacket(player.level().dimension(), packet));
       sender.sendToTrackingAndSelf(player, packet);
     }
+  }
+
+  private static boolean isSyncedInCurrentLevel(
+      ServerPlayer player, ClientboundEasyModelShoulderPacket packet) {
+    SentShoulderPacket sentPacket = SENT_PACKETS.get(player);
+    if (sentPacket == null || sentPacket.dimension() != player.level().dimension()) {
+      return isEmpty(packet);
+    }
+
+    return packet.equals(sentPacket.packet());
   }
 
   public static void startTracking(Entity trackedEntity, ServerPlayer tracker) {
@@ -74,6 +84,9 @@ public final class EasyModelShoulderNetwork {
   private static boolean isEmpty(ClientboundEasyModelShoulderPacket packet) {
     return packet.leftShoulderEntity().isEmpty() && packet.rightShoulderEntity().isEmpty();
   }
+
+  private record SentShoulderPacket(
+      ResourceKey<Level> dimension, ClientboundEasyModelShoulderPacket packet) {}
 
   public interface Sender {
 

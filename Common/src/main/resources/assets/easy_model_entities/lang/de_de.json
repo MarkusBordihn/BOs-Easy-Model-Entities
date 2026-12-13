@@ -1,0 +1,17 @@
+{
+  "itemGroup.easy_model_entities.entities": "Easy Model Entities",
+  "itemGroup.easy_model_entities.block_entities": "Easy Model Block Entities",
+  "item.easy_model_entities.easy_model_entity_spawn": "Easy-Model-Entity",
+  "item.easy_model_entities.easy_model_block_spawn": "Easy-Model-Block-Entity",
+  "item.easy_model_entities.easy_model_entities_icon": "Easy Model Entities",
+  "item.easy_model_entities.easy_model_block_entities_icon": "Easy Model Block Entities",
+  "tooltip.easy_model_entities.type": "Typ: %s / %s",
+  "tooltip.easy_model_entities.preset": "Vorlage: %s",
+  "tooltip.easy_model_entities.behavior": "Verhalten: %s / %s",
+  "tooltip.easy_model_entities.size": "Größe: %s × %s",
+  "tooltip.easy_model_entities.version": "Version: %s",
+  "tooltip.easy_model_entities.unknown_profile": "Profil nicht geladen, dieses Item erzeugt nichts",
+  "tooltip.easy_model_entities.invalid_profile": "Profil ungültig (%s), dieses Item erzeugt nichts",
+  "tooltip.easy_model_entities.not_renderable": "Modell nicht darstellbar (%s), zeigt einen Platzhalter",
+  "commands.easy_model_entities.list_profiles.copy": "Klicken, um die Profil-ID zu kopieren"
+}

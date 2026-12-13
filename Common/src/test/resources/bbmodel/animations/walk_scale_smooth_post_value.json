@@ -1,0 +1,23 @@
+[
+  {
+    "uuid": "a-walk",
+    "name": "walk",
+    "loop": "once",
+    "length": 2.0,
+    "animators": {
+      "g": {
+        "name": "Body",
+        "type": "bone",
+        "keyframes": [
+          {"channel": "scale", "data_points": [{"x": 1, "y": 1, "z": 1}], "time": 0, "interpolation": "linear", "uniform": true},
+          {"channel": "scale", "data_points": [{"x": 2, "y": "", "z": ""}], "time": 1, "interpolation": "linear", "uniform": true},
+          {"channel": "rotation", "data_points": [{"x": 0, "y": 0, "z": 0}], "time": 0, "interpolation": "catmullrom"},
+          {"channel": "rotation", "data_points": [{"x": 10, "y": 0, "z": 0}], "time": 1, "interpolation": "catmullrom"},
+          {"channel": "rotation", "data_points": [{"x": 0, "y": 0, "z": 0}], "time": 2, "interpolation": "catmullrom"},
+          {"channel": "position", "data_points": [{"x": 0, "y": 0, "z": 0}, {"x": 4, "y": 0, "z": 0}], "time": 0, "interpolation": "linear"},
+          {"channel": "position", "data_points": [{"x": 8, "y": 0, "z": 0}], "time": 1, "interpolation": "bezier"}
+        ]
+      }
+    }
+  }
+]

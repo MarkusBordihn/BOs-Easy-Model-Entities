@@ -1,0 +1,14 @@
+{
+  "schema_version": "0.2.0",
+  "preset_type": "quadruped_wandering",
+  "version": "demo-acorn-trotter-v1",
+  "model": "easy_model_entities_examples:easy_model_entities/models/acorn_trotter",
+  "texture": "easy_model_entities_examples:textures/entity/acorn_trotter.png",
+  "rendering": {
+    "shadow_radius": 0.3
+  },
+  "shoulder": {
+    "offset": [0.05, 0, 0],
+    "scale": 0.8
+  }
+}
