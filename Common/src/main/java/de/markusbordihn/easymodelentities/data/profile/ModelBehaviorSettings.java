@@ -22,9 +22,18 @@ package de.markusbordihn.easymodelentities.data.profile;
 import java.util.Objects;
 
 public record ModelBehaviorSettings(
-    ModelBehaviorMode mode, boolean lookAtPlayers, boolean randomStroll) {
+    ModelBehaviorMode mode,
+    boolean lookAtPlayers,
+    boolean randomStroll,
+    boolean invulnerable,
+    boolean silent) {
 
   public ModelBehaviorSettings {
     Objects.requireNonNull(mode, "mode");
+  }
+
+  public ModelBehaviorSettings(
+      ModelBehaviorMode mode, boolean lookAtPlayers, boolean randomStroll) {
+    this(mode, lookAtPlayers, randomStroll, false, false);
   }
 }

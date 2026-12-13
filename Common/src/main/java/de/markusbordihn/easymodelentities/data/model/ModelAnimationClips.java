@@ -35,6 +35,7 @@ public final class ModelAnimationClips {
   public static final String DEATH = "death";
   public static final String ATTACK = "attack";
   public static final String SIT = "sit";
+  public static final String SHOULDER = "shoulder";
 
   public static final List<String> STANDARD =
       List.of(IDLE, WALK, SWIM, FLY, HURT, DEATH, ATTACK, SIT);
@@ -74,6 +75,10 @@ public final class ModelAnimationClips {
 
   public static boolean isStandardBase(String name) {
     return STANDARD_NAMES.contains(baseName(normalize(name)));
+  }
+
+  public static boolean playsAutomatically(String name) {
+    return isStandardBase(name) || SHOULDER.equals(baseName(normalize(name)));
   }
 
   public static ModelAnimationFamily familyOf(String baseName) {

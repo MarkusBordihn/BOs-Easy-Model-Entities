@@ -1,0 +1,13 @@
+{
+  "schema_version": "0.2.0",
+  "preset_type": "static",
+  "version": "demo-music-box-v1",
+  "model": "easy_model_entities_examples:easy_model_entities/models/music_box",
+  "texture": "easy_model_entities_examples:textures/block/music_box.png",
+  "rendering": {
+    "shadow_radius": 0.3
+  },
+  "animation": {
+    "mode": "automatic"
+  }
+}

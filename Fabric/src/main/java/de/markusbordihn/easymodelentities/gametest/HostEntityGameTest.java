@@ -133,6 +133,12 @@ public class HostEntityGameTest {
   }
 
   @GameTest(structure = Constants.MOD_ID + ":gametest.3x3x3")
+  public void amphibiousEntityBreathesUnderwater(GameTestHelper helper) {
+    GameTestHelpers.runIfEnabled(
+        helper, HostEntityGameTestCases::amphibiousEntityBreathesUnderwater);
+  }
+
+  @GameTest(structure = Constants.MOD_ID + ":gametest.3x3x3")
   public void blockEntityCanBePlacedAndInitialized(GameTestHelper helper) {
     GameTestHelpers.runIfEnabled(
         helper, HostEntityGameTestCases::blockEntityCanBePlacedAndInitialized);
@@ -172,6 +178,18 @@ public class HostEntityGameTest {
   }
 
   @GameTest(structure = Constants.MOD_ID + ":gametest.3x3x3")
+  public void giveCommandHandsOutProfileSpawnItems(GameTestHelper helper) {
+    GameTestHelpers.runIfEnabled(
+        helper, CommandGameTestCases::giveCommandHandsOutProfileSpawnItems);
+  }
+
+  @GameTest(structure = Constants.MOD_ID + ":gametest.3x3x3")
+  public void giveCommandHandsOutAtMostSixtyFourItems(GameTestHelper helper) {
+    GameTestHelpers.runIfEnabled(
+        helper, CommandGameTestCases::giveCommandHandsOutAtMostSixtyFourItems);
+  }
+
+  @GameTest(structure = Constants.MOD_ID + ":gametest.3x3x3")
   public void placeBlockCommandPlacesHostBlockEntity(GameTestHelper helper) {
     GameTestHelpers.runIfEnabled(
         helper, CommandGameTestCases::placeBlockCommandPlacesHostBlockEntity);
@@ -193,6 +211,18 @@ public class HostEntityGameTest {
   public void behaviorCommandFreezesAndRestoresHostEntity(GameTestHelper helper) {
     GameTestHelpers.runIfEnabled(
         helper, CommandGameTestCases::behaviorCommandFreezesAndRestoresHostEntity);
+  }
+
+  @GameTest(structure = Constants.MOD_ID + ":gametest.3x3x3")
+  public void profileCommandsReportHostEntityProfile(GameTestHelper helper) {
+    GameTestHelpers.runIfEnabled(
+        helper, CommandGameTestCases::profileCommandsReportHostEntityProfile);
+  }
+
+  @GameTest(structure = Constants.MOD_ID + ":gametest.3x3x3")
+  public void profileCommandsReportAndChangeHostBlockProfile(GameTestHelper helper) {
+    GameTestHelpers.runIfEnabled(
+        helper, CommandGameTestCases::profileCommandsReportAndChangeHostBlockProfile);
   }
 
   @GameTest(structure = Constants.MOD_ID + ":gametest.3x3x3")

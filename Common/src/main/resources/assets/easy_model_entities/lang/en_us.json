@@ -9,5 +9,9 @@
   "tooltip.easy_model_entities.preset": "Preset: %s",
   "tooltip.easy_model_entities.behavior": "Behavior: %s / %s",
   "tooltip.easy_model_entities.size": "Size: %s × %s",
-  "tooltip.easy_model_entities.version": "Version: %s"
+  "tooltip.easy_model_entities.version": "Version: %s",
+  "tooltip.easy_model_entities.unknown_profile": "Profile not loaded, this item cannot spawn anything",
+  "tooltip.easy_model_entities.invalid_profile": "Profile invalid (%s), this item cannot spawn anything",
+  "tooltip.easy_model_entities.not_renderable": "Model cannot be rendered (%s), shows a placeholder",
+  "commands.easy_model_entities.list_profiles.copy": "Click to copy the profile ID"
 }
