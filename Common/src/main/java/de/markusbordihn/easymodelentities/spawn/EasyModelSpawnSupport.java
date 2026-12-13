@@ -74,6 +74,16 @@ public final class EasyModelSpawnSupport {
     return Optional.empty();
   }
 
+  public static Optional<String> spawnItemRejection(Identifier profileId) {
+    Optional<EasyModelEntityProfile> profile =
+        EasyModelServices.profileService().getProfile(profileId);
+    if (profile.isPresent() && profile.get().modelType() == ModelType.BLOCK_ENTITY) {
+      return blockPlacementRejection(profileId);
+    }
+
+    return entitySpawnRejection(profileId);
+  }
+
   public static Optional<String> blockPlacementRejection(Identifier profileId) {
     Optional<EasyModelEntityProfile> profile =
         EasyModelServices.profileService().getProfile(profileId);

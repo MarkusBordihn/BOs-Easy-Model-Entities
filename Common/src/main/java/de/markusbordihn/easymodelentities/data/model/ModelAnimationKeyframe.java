@@ -21,12 +21,31 @@ package de.markusbordihn.easymodelentities.data.model;
 
 import java.util.Objects;
 
-public record ModelAnimationKeyframe(float time, Vec3f value, boolean step) {
+public record ModelAnimationKeyframe(
+    float time, Vec3f value, Vec3f postValue, ModelAnimationInterpolation interpolation) {
 
   public ModelAnimationKeyframe {
     if (!Float.isFinite(time) || time < 0.0f) {
       throw new IllegalArgumentException("time must be a finite non-negative value.");
     }
     Objects.requireNonNull(value, "value");
+    Objects.requireNonNull(postValue, "postValue");
+    Objects.requireNonNull(interpolation, "interpolation");
+  }
+
+  public ModelAnimationKeyframe(float time, Vec3f value, boolean step) {
+    this(
+        time,
+        value,
+        value,
+        step ? ModelAnimationInterpolation.STEP : ModelAnimationInterpolation.LINEAR);
+  }
+
+  public boolean step() {
+    return this.interpolation == ModelAnimationInterpolation.STEP;
+  }
+
+  public boolean hasPostValue() {
+    return !this.value.equals(this.postValue);
   }
 }
