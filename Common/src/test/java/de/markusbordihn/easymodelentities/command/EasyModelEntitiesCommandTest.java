@@ -60,9 +60,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.TextColor;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class EasyModelEntitiesCommandTest {
@@ -237,6 +242,25 @@ class EasyModelEntitiesCommandTest {
             "example:broken invalid: INVALID_DIMENSIONS",
             "example:zeta active"),
         EasyModelEntitiesCommand.listProfileLines());
+  }
+
+  @Test
+  @DisplayName("Listed profile IDs copy on click, active is green and invalid is red")
+  void listProfilesMakesIdsCopyableAndColorsTheStatus() {
+    EasyModelServices.setProfileService(
+        profileService(activeProfile(ACTIVE_PROFILE_ID), invalidProfile(INVALID_PROFILE_ID)));
+
+    List<Component> lines = EasyModelEntitiesCommand.listProfileComponents();
+
+    ClickEvent activeIdClick = lines.get(0).getSiblings().get(0).getStyle().getClickEvent();
+    assertEquals(ClickEvent.Action.COPY_TO_CLIPBOARD, activeIdClick.getAction());
+    assertEquals(ACTIVE_PROFILE_ID.toString(), activeIdClick.getValue());
+    assertEquals(
+        TextColor.fromLegacyFormat(ChatFormatting.GREEN),
+        lines.get(0).getSiblings().get(2).getStyle().getColor());
+    assertEquals(
+        TextColor.fromLegacyFormat(ChatFormatting.RED),
+        lines.get(1).getSiblings().get(2).getStyle().getColor());
   }
 
   @Test

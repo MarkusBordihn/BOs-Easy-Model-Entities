@@ -26,10 +26,6 @@ dependencies {
   modApi "net.fabricmc.fabric-api:fabric-api:${fabric_version}"
 
   implementation project(":Common")
-
-  if (rootProject.findProperty('clientRuntimeTest')?.isClientTestRun()) {
-    modLocalRuntime rootProject.clientRuntimeTest.toolkitCoordinate('fabric')
-  }
 }
 
 loom {
@@ -57,14 +53,6 @@ loom {
       name "Game Test"
       vmArg "-Dfabric-api.gametest"
       vmArg "-D${project.mod_id}.gametest=true"
-    }
-
-    if (project.rootProject.findProperty('clientRuntimeTest')?.isAvailable()) {
-      clientTest {
-        client()
-        setConfigName("Fabric Client Test")
-        runDir("run/clienttest")
-      }
     }
   }
 }

@@ -184,6 +184,23 @@ class BlockbenchBbModelDecoderTest {
   }
 
   @Test
+  void skipsLocatorsNullObjectsAndMeshesButKeepsTheCubes() throws Exception {
+    DecodedModel model =
+        new BlockbenchBbModelDecoder()
+            .decode(MODEL_ID, resource(fixture("unsupported_elements.bbmodel")));
+
+    assertEquals(1, model.rootParts().size());
+    assertEquals(1, model.cubeCount());
+    assertTrue(
+        model.validationIssues().stream()
+            .anyMatch(
+                issue ->
+                    issue.message().contains("hand_locator (locator)")
+                        && issue.message().contains("ik_target (null_object)")
+                        && issue.message().contains("tail (mesh)")));
+  }
+
+  @Test
   void reportsSoftTextureBudgetWarning() throws Exception {
     DecodedModel model =
         new BlockbenchBbModelDecoder()

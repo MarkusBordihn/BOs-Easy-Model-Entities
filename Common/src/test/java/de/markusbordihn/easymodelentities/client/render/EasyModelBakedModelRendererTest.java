@@ -393,11 +393,16 @@ class EasyModelBakedModelRendererTest {
   }
 
   private static BakedModel staticClipModel() {
+    return clipModel("wave");
+  }
+
+  private static BakedModel clipModel(String clipName) {
     ModelAnimationBoneTrack track =
         new ModelAnimationBoneTrack(
             List.of(new ModelAnimationKeyframe(0.0f, new Vec3f(0.4f, 0.0f, 0.0f), false)),
             List.of());
-    ModelAnimationClip clip = new ModelAnimationClip("wave", 1.0f, false, Map.of("body", track));
+    ModelAnimationClip clip =
+        new ModelAnimationClip(clipName, 1.0f, false, Map.of("body", track));
 
     return new BakedModel(
         ResourceLocation.fromNamespaceAndPath("example", "statue"),
@@ -408,7 +413,7 @@ class EasyModelBakedModelRendererTest {
             new BakedModelPart("head", Vec3f.ZERO, Vec3f.ZERO, List.of(), List.of())),
         Map.of(),
         false,
-        Map.of("wave", clip),
+        Map.of(clipName, clip),
         null);
   }
 
@@ -1011,6 +1016,21 @@ class EasyModelBakedModelRendererTest {
   }
 
   @Test
+  @DisplayName("An animated block entity plays its idle clip without procedural poses")
+  void staticModelWithAutomaticModePlaysItsClips() {
+    BakedModel bakedModel = clipModel("idle");
+    Map<String, EasyModelPartTransform> transforms =
+        clipTransforms(
+            renderState(bakedModel, ModelBodyType.STATIC, ModelAnimationMode.AUTOMATIC),
+            bakedModel,
+            EasyModelAnimation.AUTO,
+            0.0f);
+
+    assertEquals(0.4f, transforms.get("body").xRotation(), 0.001f);
+    assertEquals(EasyModelPartTransform.NONE, transforms.get("head"));
+  }
+
+  @Test
   @DisplayName("Animation mode none still plays a clip asked for by name")
   void animationModeNonePlaysExplicitlyRequestedClips() {
     BakedModel bakedModel = staticClipModel();
@@ -1278,6 +1298,18 @@ class EasyModelBakedModelRendererTest {
     assertEquals(2.0f, pose.m00(), 0.0001f);
     assertEquals(2.0f, pose.m11(), 0.0001f);
     assertEquals(2.0f, pose.m22(), 0.0001f);
+  }
+
+  @Test
+  @DisplayName("a zero scale flattens the part without breaking its lighting")
+  void zeroScaleKeepsNormalsFinite() {
+    PoseStack poseStack = new PoseStack();
+
+    EasyModelBakedModelRenderer.scalePart(
+        poseStack, EasyModelPartTransform.NONE.withScale(1.0f, 0.0f, 1.0f));
+
+    assertEquals(0.0f, poseStack.last().pose().m11(), 0.001f);
+    assertTrue(poseStack.last().normal().isFinite());
   }
 
   @Test

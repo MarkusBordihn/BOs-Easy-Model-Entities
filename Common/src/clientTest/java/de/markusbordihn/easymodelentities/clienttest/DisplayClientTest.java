@@ -21,6 +21,7 @@ package de.markusbordihn.easymodelentities.clienttest;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.markusbordihn.clientruntimeinterfacetoolkit.testrunner.GameClient.TemporaryChange;
 import de.markusbordihn.clientruntimeinterfacetoolkit.testrunner.Until;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -82,20 +83,21 @@ class DisplayClientTest extends ClientTestBase {
   @Test
   @DisplayName("A minimum light level brightens the model at night")
   void lightLevelBrightensTheModelAtNight() {
-    client.runCommand("time set midnight");
-    String darkFrame = prepareHeldExplorer();
-    client.saveScreenshot("light_default_night");
+    try (TemporaryChange midnight = client.setDayTime(MIDNIGHT_DAY_TIME)) {
+      String darkFrame = prepareHeldExplorer();
+      client.saveScreenshot("light_default_night");
 
-    runAndSync("display light set entity " + MODELS + " 15");
-    long brightenedPixels = changedPixelsSince(darkFrame);
-    client.saveScreenshot("light_15_night");
+      runAndSync("display light set entity " + MODELS + " 15");
+      long brightenedPixels = changedPixelsSince(darkFrame);
+      client.saveScreenshot("light_15_night");
 
-    runAndSync("display light clear entity " + MODELS);
-    long clearedPixels = changedLegPixelsSince(darkFrame);
-    client.saveScreenshot("light_cleared_night");
+      runAndSync("display light clear entity " + MODELS);
+      long clearedPixels = changedLegPixelsSince(darkFrame);
+      client.saveScreenshot("light_cleared_night");
 
-    assertTrue(
-        brightenedPixels > VISIBLE_CHANGE_PIXELS, "model did not brighten: " + brightenedPixels);
-    assertTrue(clearedPixels <= UNCHANGED_PIXELS, "light not restored: " + clearedPixels);
+      assertTrue(
+          brightenedPixels > VISIBLE_CHANGE_PIXELS, "model did not brighten: " + brightenedPixels);
+      assertTrue(clearedPixels <= UNCHANGED_PIXELS, "light not restored: " + clearedPixels);
+    }
   }
 }

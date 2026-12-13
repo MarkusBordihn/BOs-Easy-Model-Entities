@@ -24,7 +24,6 @@ import static de.markusbordihn.easymodelentities.data.contract.ModelAssetBudgets
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -140,6 +139,20 @@ class BbModelAnimationDecoderTest {
   }
 
   @Test
+  void decodesScaleSmoothInterpolationAndPostValuesLikeBlockbench() throws Exception {
+    DecodedModel model = decode("walk_scale_smooth_post_value.json");
+
+    ModelAnimationBoneTrack track = model.animations().get("walk").track("body");
+    assertEquals(new Vec3f(1.5f, 1.5f, 1.5f), track.scaleAt(0.5f));
+    assertEquals(-(float) Math.toRadians(5.625f), track.rotationAt(0.5f).x(), DELTA);
+    assertEquals(-6.0f, track.positionAt(0.5f).x(), DELTA);
+    assertTrue(
+        model.validationIssues().stream()
+            .anyMatch(
+                issue -> issue.message().contains("bezier") && issue.message().contains("body")));
+  }
+
+  @Test
   void keepsNonStandardClipNamesWithNote() throws Exception {
     String attackAnimation = animationsFixture("attack_clip.json");
 
@@ -148,6 +161,18 @@ class BbModelAnimationDecoderTest {
     assertNotNull(model.animations().get("dance"));
     assertTrue(
         model.validationIssues().stream().anyMatch(issue -> issue.message().contains("dance")));
+  }
+
+  @Test
+  @DisplayName("The shoulder clip plays on its own, so it is not reported as a custom clip")
+  void doesNotReportShoulderClipAsCustom() throws Exception {
+    DecodedModel model =
+        decodeAnimations(animationsFixture("attack_clip.json").replace("attack", "shoulder"));
+
+    assertNotNull(model.animations().get("shoulder"));
+    assertFalse(
+        model.validationIssues().stream()
+            .anyMatch(issue -> issue.message().contains("Kept custom keyframe animation")));
   }
 
   @Test
@@ -180,13 +205,17 @@ class BbModelAnimationDecoderTest {
   }
 
   @Test
-  void discardsClipWithUnsupportedExpressionButKeepsModel() throws Exception {
+  void skipsOnlyTheMolangKeyframeAndKeepsTheClip() throws Exception {
     DecodedModel model = decode("walk_molang_expression.json");
 
-    assertNull(model.animations().get("walk"));
+    ModelAnimationClip clip = model.animations().get("walk");
+    assertNotNull(clip);
+    assertEquals(-(float) Math.toRadians(30), clip.track("body").rotationAt(0.5f).x(), DELTA);
     assertEquals(1, model.rootParts().size());
     assertTrue(
-        model.validationIssues().stream().anyMatch(issue -> issue.message().contains("walk")));
+        model.validationIssues().stream()
+            .anyMatch(
+                issue -> issue.message().contains("walk") && issue.message().contains("Molang")));
   }
 
   @Test

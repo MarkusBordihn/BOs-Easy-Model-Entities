@@ -118,6 +118,7 @@ public final class EasyModelHostPersistence {
     return Vec3.CODEC
         .parse(NbtOps.INSTANCE, compoundTag.get(SHOULDER_OFFSET_TAG))
         .result()
+        .filter(EasyModelDisplaySettings::isValidShoulderOffset)
         .orElse(Vec3.ZERO);
   }
 

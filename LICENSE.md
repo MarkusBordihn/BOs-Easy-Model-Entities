@@ -5,7 +5,7 @@ explicitly excluded.**
 
 ## MIT License
 
-Copyright 2021 Markus Bordihn
+Copyright 2026 Markus Bordihn
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
 associated documentation files (the "Software"), to deal in the Software without restriction,
@@ -21,3 +21,14 @@ NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPO
 NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES
 OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## Assets
+
+Copyright 2026 Markus Bordihn. All rights reserved.
+
+Images, textures, models, sounds and logos are not covered by the MIT License. They may not be
+copied, modified or redistributed, in whole or in part, without written permission. Distributing
+the unmodified mod jar is permitted.
+
+Exception: the example models and their textures in `assets/easy_model_entities_examples` are
+licensed under CC BY 4.0. See the `README.md` next to the example models.

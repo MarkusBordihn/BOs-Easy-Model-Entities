@@ -372,7 +372,8 @@ public final class EasyModelEntitiesApi {
         profile.id(),
         EasyModelApiMapper.profileType(profile.modelType()),
         EasyModelApiMapper.bodyType(profile.bodyType()),
-        EntityDimensions.scalable(profile.width(), profile.height()),
+        EntityDimensions.scalable(profile.width(), profile.height())
+            .withEyeHeight(profile.eyeHeight()),
         profile.eyeHeight());
   }
 }

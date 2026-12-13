@@ -21,6 +21,7 @@ package de.markusbordihn.easymodelentities.clienttest;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.markusbordihn.clientruntimeinterfacetoolkit.testrunner.GameClient.TemporaryChange;
 import de.markusbordihn.clientruntimeinterfacetoolkit.testrunner.Until;
 import de.markusbordihn.clientruntimeinterfacetoolkit.testrunner.data.TestArea;
 import java.util.HashMap;
@@ -126,30 +127,32 @@ class ScarecrowClientTest extends ClientTestBase {
   @Test
   @DisplayName("A minimum light level brightens the scarecrow at night")
   void lightLevelBrightensAtNight() {
-    client.runCommand("time set midnight");
-    String darkFrame = this.prepareScarecrow();
-    client.saveScreenshot("light_default_night");
+    try (TemporaryChange midnight = client.setDayTime(MIDNIGHT_DAY_TIME)) {
+      String darkFrame = this.prepareScarecrow();
+      client.saveScreenshot("light_default_night");
 
-    this.runAndSync("display light set " + SCARECROW_TARGET + " 15");
-    long brightenedPixels = changedPixelsSince(darkFrame);
-    client.saveScreenshot("light_15_night");
+      this.runAndSync("display light set " + SCARECROW_TARGET + " 15");
+      long brightenedPixels = changedPixelsSince(darkFrame);
+      client.saveScreenshot("light_15_night");
 
-    assertTrue(
-        brightenedPixels > VISIBLE_MODEL_PIXELS,
-        "scarecrow did not brighten: " + brightenedPixels);
+      assertTrue(
+          brightenedPixels > VISIBLE_MODEL_PIXELS,
+          "scarecrow did not brighten: " + brightenedPixels);
+    }
   }
 
   @Test
   @DisplayName("An emissive blend lets the crow glow at night")
   void emissiveBlendLetsTheCrowGlow() {
-    client.runCommand("time set midnight");
-    String darkFrame = this.prepareScarecrow();
+    try (TemporaryChange midnight = client.setDayTime(MIDNIGHT_DAY_TIME)) {
+      String darkFrame = this.prepareScarecrow();
 
-    this.runAndSync("texture blend " + SCARECROW_TARGET + " slot scarecrow_crow emissive");
-    long glowingPixels = changedPixelsSince(darkFrame);
-    client.saveScreenshot("crow_emissive_night");
+      this.runAndSync("texture blend " + SCARECROW_TARGET + " slot scarecrow_crow emissive");
+      long glowingPixels = changedPixelsSince(darkFrame);
+      client.saveScreenshot("crow_emissive_night");
 
-    assertTrue(glowingPixels > GLOWING_CROW_PIXELS, "crow did not glow: " + glowingPixels);
+      assertTrue(glowingPixels > GLOWING_CROW_PIXELS, "crow did not glow: " + glowingPixels);
+    }
   }
 
   @AfterEach
