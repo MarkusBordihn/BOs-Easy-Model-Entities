@@ -20,6 +20,7 @@
 package de.markusbordihn.easymodelentities.gametest;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -64,5 +65,18 @@ class GameTestHelpersTest {
     assertEquals(
         testFunctions.size(),
         testFunctions.stream().map(TestFunction::getTestName).distinct().count());
+  }
+
+  @Test
+  @DisplayName("Game tests run in their own batch, apart from other mods")
+  void testCasesUseTheModBatch() {
+    System.setProperty(GameTestHelpers.ENABLED_PROPERTY, "true");
+
+    List<TestFunction> testFunctions = GameTestHelpers.testFunctions(CommandGameTestCases.class);
+
+    assertFalse(testFunctions.isEmpty());
+    assertTrue(
+        testFunctions.stream()
+            .allMatch(testFunction -> testFunction.getBatchName().equals("easy_model_entities")));
   }
 }

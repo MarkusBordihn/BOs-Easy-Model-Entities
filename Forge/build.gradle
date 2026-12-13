@@ -74,10 +74,6 @@ dependencies {
   minecraft "net.minecraftforge:forge:${project.minecraft_version}-${project.forge_version}"
 
   implementation project(":Common")
-
-  if (rootProject.findProperty('clientRuntimeTest')?.isClientTestRun()) {
-    runtimeOnly fg.deobf(rootProject.clientRuntimeTest.toolkitCoordinate('forge'))
-  }
 }
 
 tasks.named('compileJava', JavaCompile).configure {

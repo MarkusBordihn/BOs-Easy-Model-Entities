@@ -1,6 +1,6 @@
 buildscript {
   String toolkitPluginModule = "client_runtime_interface_toolkit-gradle-plugin-${minecraft_version}"
-  String toolkitPluginVersion = '1.1.0'
+  String toolkitPluginVersion = '2.4.1'
   File toolkitPluginDirectory = new File(
       System.getProperty('maven.repo.local', "${System.getProperty('user.home')}/.m2/repository"),
       "de/markusbordihn/clientruntimeinterfacetoolkit/${toolkitPluginModule}/${toolkitPluginVersion}")
@@ -145,7 +145,4 @@ tasks.register('publishMods') {
 
 if (clientRuntimeTestPluginAvailable) {
   apply plugin: 'de.markusbordihn.clientruntimeinterfacetoolkit.client-test'
-  clientRuntimeTest {
-    loaders = ['Fabric', 'Forge']
-  }
 }

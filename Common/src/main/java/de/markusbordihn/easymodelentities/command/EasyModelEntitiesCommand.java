@@ -43,13 +43,16 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.ResourceLocationArgument;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
@@ -90,6 +93,7 @@ public final class EasyModelEntitiesCommand {
                         profileIdArgument()
                             .executes(EasyModelEntitiesCommand::placeBlock)
                             .then(blockPosition().executes(EasyModelEntitiesCommand::placeBlock))))
+            .then(EasyModelGiveCommand.register())
             .then(EasyModelAnimationCommand.register())
             .then(EasyModelTextureCommand.register())
             .then(EasyModelBehaviorCommand.register())
@@ -99,18 +103,38 @@ public final class EasyModelEntitiesCommand {
   }
 
   static List<String> listProfileLines() {
+    return listProfileComponents().stream().map(Component::getString).toList();
+  }
+
+  static List<Component> listProfileComponents() {
     List<EasyModelEntityProfile> profiles = sortedProfiles();
     if (profiles.isEmpty()) {
-      return List.of("No Easy Model Entities profiles loaded.");
+      return List.of(Component.literal("No Easy Model Entities profiles loaded."));
     }
 
-    return profiles.stream()
-        .map(
-            profile ->
-                profile.id()
-                    + " "
-                    + (profile.isActive() ? "active" : "invalid: " + profile.status().name()))
-        .toList();
+    return profiles.stream().map(EasyModelEntitiesCommand::listProfileComponent).toList();
+  }
+
+  private static Component listProfileComponent(EasyModelEntityProfile profile) {
+    String profileId = profile.id().toString();
+    Component copyableProfileId =
+        Component.literal(profileId)
+            .withStyle(
+                style ->
+                    style
+                        .withClickEvent(
+                            new ClickEvent(ClickEvent.Action.COPY_TO_CLIPBOARD, profileId))
+                        .withHoverEvent(
+                            new HoverEvent(
+                                HoverEvent.Action.SHOW_TEXT,
+                                Component.translatable(
+                                    "commands.easy_model_entities.list_profiles.copy"))));
+    Component status =
+        profile.isActive()
+            ? Component.literal("active").withStyle(ChatFormatting.GREEN)
+            : Component.literal("invalid: " + profile.status().name())
+                .withStyle(ChatFormatting.RED);
+    return Component.empty().append(copyableProfileId).append(" ").append(status);
   }
 
   static List<String> validateProfileLines() {
@@ -205,7 +229,9 @@ public final class EasyModelEntitiesCommand {
   }
 
   private static int listProfiles(CommandContext<CommandSourceStack> context) {
-    return sendSuccess(context.getSource(), listProfileLines());
+    List<Component> lines = listProfileComponents();
+    lines.forEach(line -> context.getSource().sendSuccess(() -> line, false));
+    return lines.size();
   }
 
   private static int validateProfiles(CommandContext<CommandSourceStack> context) {

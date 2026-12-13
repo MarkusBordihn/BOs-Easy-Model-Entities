@@ -33,7 +33,7 @@ import net.minecraft.gametest.framework.TestFunction;
 public final class GameTestHelpers {
 
   public static final String ENABLED_PROPERTY = Constants.MOD_ID + ".gametest";
-  private static final String BATCH_NAME = "defaultBatch";
+  private static final String BATCH_NAME = Constants.MOD_ID;
   private static final String TEMPLATE_NAME = Constants.MOD_ID + ":gametest.3x3x3";
   private static final int TIMEOUT_TICKS = 100;
 

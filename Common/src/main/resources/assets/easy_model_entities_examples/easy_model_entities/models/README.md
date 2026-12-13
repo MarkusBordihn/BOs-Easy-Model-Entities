@@ -1,40 +1,26 @@
-# Models Notice
+# Example Models
 
-This directory contains demo model files that are intentionally bundled with official Easy Model
-Entities releases for in-game preview, testing, development, and project integration.
+These are the example models of Easy Model Entities. They are templates: open one in Blockbench,
+change it and build your own model from it. They ship with Easy Model Entities and with its
+Blockbench plugin.
 
-## License Status
+## License
 
-These files are **not covered by the MIT License** of this repository.
+The example models and their textures are licensed under
+[Creative Commons Attribution 4.0 International (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/),
+not under the MIT License of this repository.
 
-Unless explicitly stated otherwise in a separate file, all rights to the models in this directory
-remain with the author.
+In short:
 
-## Restrictions
+- Use, change and share them freely, also in your own mods, modpacks and resource packs, also
+  commercially.
+- If you use an example unchanged or only slightly changed, for example recoloured or renamed,
+  give credit, for example: `Scarecrow model by Markus Bordihn (Easy Model Entities), CC BY 4.0`.
+- Once you have clearly made a model your own, you do not have to give credit. This is an extra
+  permission on top of CC BY 4.0.
+- Do not present the unchanged examples as your own work.
 
-You may use these files as part of an unmodified official Easy Model Entities distribution. You may
-not extract or use them separately without explicit written permission.
+Not covered: `disguised_chestling` uses the vanilla chest texture of Minecraft, which belongs to
+Mojang. Only its model and its own texture are licensed under CC BY 4.0.
 
-This includes, but is not limited to:
-
-- copying or redistributing the models separately
-- reuploading the models separately
-- using the models in other projects, mods, games, or repositories
-- modifying and publishing the models
-- treating the models as open source or freely reusable assets
-
-## Allowed Use
-
-These files may be used for:
-
-- using the bundled demos through an installed Easy Model Entities release
-- distributing them as part of an unmodified official Easy Model Entities release
-- reference
-- local development
-- testing
-- internal project-related work
-
-For any other use, explicit written permission from the author is required.
-
-Copyright (c) 2026 Markus Bordihn  
-All rights reserved.
+Copyright (c) 2026 Markus Bordihn

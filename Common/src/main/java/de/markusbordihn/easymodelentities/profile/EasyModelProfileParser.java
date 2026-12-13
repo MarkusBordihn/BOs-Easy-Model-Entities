@@ -71,6 +71,8 @@ public final class EasyModelProfileParser {
   private static final String MODE_FIELD = "mode";
   private static final String LOOK_AT_PLAYERS_FIELD = "look_at_players";
   private static final String RANDOM_STROLL_FIELD = "random_stroll";
+  private static final String INVULNERABLE_FIELD = "invulnerable";
+  private static final String SILENT_FIELD = "silent";
   private static final String ATTRIBUTES_FIELD = "attributes";
   private static final String MAX_HEALTH_FIELD = "max_health";
   private static final String MOVEMENT_SPEED_FIELD = "movement_speed";
@@ -93,6 +95,9 @@ public final class EasyModelProfileParser {
       BEHAVIOR_FIELD + "." + LOOK_AT_PLAYERS_FIELD;
   private static final String BEHAVIOR_RANDOM_STROLL_FIELD =
       BEHAVIOR_FIELD + "." + RANDOM_STROLL_FIELD;
+  private static final String BEHAVIOR_INVULNERABLE_FIELD =
+      BEHAVIOR_FIELD + "." + INVULNERABLE_FIELD;
+  private static final String BEHAVIOR_SILENT_FIELD = BEHAVIOR_FIELD + "." + SILENT_FIELD;
   private static final String ATTRIBUTES_MAX_HEALTH_FIELD =
       ATTRIBUTES_FIELD + "." + MAX_HEALTH_FIELD;
   private static final String ATTRIBUTES_MOVEMENT_SPEED_FIELD =
@@ -121,7 +126,12 @@ public final class EasyModelProfileParser {
   private static final Set<String> MOVEMENT_FIELDS =
       Set.of(SPEED_FIELD, STEP_HEIGHT_FIELD, GRAVITY_FIELD);
   private static final Set<String> BEHAVIOR_FIELDS =
-      Set.of(MODE_FIELD, LOOK_AT_PLAYERS_FIELD, RANDOM_STROLL_FIELD);
+      Set.of(
+          MODE_FIELD,
+          LOOK_AT_PLAYERS_FIELD,
+          RANDOM_STROLL_FIELD,
+          INVULNERABLE_FIELD,
+          SILENT_FIELD);
   private static final Set<String> ATTRIBUTES_FIELDS =
       Set.of(MAX_HEALTH_FIELD, MOVEMENT_SPEED_FIELD, FOLLOW_RANGE_FIELD);
 
@@ -499,7 +509,16 @@ public final class EasyModelProfileParser {
                 && mode == ModelBehaviorMode.AMBIENT,
             BEHAVIOR_RANDOM_STROLL_FIELD,
             issues);
-    return new ModelBehaviorSettings(mode, lookAtPlayers, randomStroll);
+    boolean invulnerable =
+        optionalBoolean(
+            rawBehavior == null ? null : rawBehavior.invulnerable,
+            false,
+            BEHAVIOR_INVULNERABLE_FIELD,
+            issues);
+    boolean silent =
+        optionalBoolean(
+            rawBehavior == null ? null : rawBehavior.silent, false, BEHAVIOR_SILENT_FIELD, issues);
+    return new ModelBehaviorSettings(mode, lookAtPlayers, randomStroll, invulnerable, silent);
   }
 
   private static ModelAttributes parseAttributes(
@@ -1094,6 +1113,12 @@ public final class EasyModelProfileParser {
 
     @SerializedName(RANDOM_STROLL_FIELD)
     JsonElement randomStroll;
+
+    @SerializedName(INVULNERABLE_FIELD)
+    JsonElement invulnerable;
+
+    @SerializedName(SILENT_FIELD)
+    JsonElement silent;
   }
 
   private static class RawAttributes {

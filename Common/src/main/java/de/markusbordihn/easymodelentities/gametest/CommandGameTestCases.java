@@ -40,6 +40,7 @@ import de.markusbordihn.easymodelentities.api.data.EasyModelTextureBlend;
 import de.markusbordihn.easymodelentities.api.data.EasyModelTextureSetting;
 import de.markusbordihn.easymodelentities.blockentity.EasyModelHostBlockEntity;
 import de.markusbordihn.easymodelentities.entity.EasyModelHostEntity;
+import de.markusbordihn.easymodelentities.item.EasyModelEntitiesItems;
 import de.markusbordihn.easymodelentities.runtime.EasyModelHostPersistence;
 import java.util.List;
 import java.util.Optional;
@@ -49,8 +50,10 @@ import java.util.function.Supplier;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -95,6 +98,63 @@ public final class CommandGameTestCases {
         helper,
         "The summon command must spawn a host entity with the requested profile!",
         summoned == 1 && spawnedWithProfile);
+  }
+
+  public static void giveCommandHandsOutProfileSpawnItems(GameTestHelper helper) {
+    installProfiles();
+    ServerPlayer player = createShoulderTestPlayer(helper);
+    CommandSourceStack source = commandSource(helper).withEntity(player);
+    int entityGiven = runCommand(helper, source, "give @s " + GROUND_PROFILE_ID + " 3");
+    int blockGiven = runCommand(helper, source, "give @s " + BLOCK_PROFILE_ID);
+    int unknownGiven = runCommand(helper, source, "give @s easy_model_entities:missing");
+    int entityItems = countSpawnItems(player, GROUND_PROFILE_ID);
+    int blockItems = countSpawnItems(player, BLOCK_PROFILE_ID);
+    GameTestHelpers.assertTrue(
+        helper,
+        "The give command must hand out spawn items for known profiles only: entity "
+            + entityGiven
+            + "/"
+            + entityItems
+            + ", block "
+            + blockGiven
+            + "/"
+            + blockItems
+            + ", unknown "
+            + unknownGiven,
+        entityGiven == 1
+            && entityItems == 3
+            && blockGiven == 1
+            && blockItems == 1
+            && unknownGiven == 0);
+  }
+
+  public static void giveCommandHandsOutAtMostSixtyFourItems(GameTestHelper helper) {
+    installProfiles();
+    ServerPlayer player = createShoulderTestPlayer(helper);
+    CommandSourceStack source = commandSource(helper).withEntity(player);
+    int maximumGiven = runCommand(helper, source, "give @s " + GROUND_PROFILE_ID + " 64");
+    int tooManyGiven = runCommand(helper, source, "give @s " + GROUND_PROFILE_ID + " 65");
+    int entityItems = countSpawnItems(player, GROUND_PROFILE_ID);
+    GameTestHelpers.assertTrue(
+        helper,
+        "The give command must accept 64 items and reject 65: 64 "
+            + maximumGiven
+            + ", 65 "
+            + tooManyGiven
+            + ", items "
+            + entityItems,
+        maximumGiven == 1 && tooManyGiven == 0 && entityItems == 64);
+  }
+
+  private static int countSpawnItems(ServerPlayer player, ResourceLocation profileId) {
+    int count = 0;
+    for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) {
+      ItemStack stack = player.getInventory().getItem(slot);
+      if (EasyModelEntitiesItems.profileId(stack).filter(profileId::equals).isPresent()) {
+        count += stack.getCount();
+      }
+    }
+    return count;
   }
 
   public static void placeBlockCommandPlacesHostBlockEntity(GameTestHelper helper) {

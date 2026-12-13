@@ -314,6 +314,12 @@ public final class EasyModelHostSupport {
             && profile.behavior().randomStroll());
     entity.setNoGravity(!profile.movement().gravity());
     entity.setMaxUpStep(profile.movement().stepHeight());
+    if (profile.behavior().invulnerable()) {
+      entity.setInvulnerable(true);
+    }
+    if (profile.behavior().silent()) {
+      entity.setSilent(true);
+    }
 
     setBaseAttribute(entity, Attributes.MOVEMENT_SPEED, profile.movement().speed());
     setBaseAttribute(entity, Attributes.MAX_HEALTH, profile.attributes().maxHealth());
