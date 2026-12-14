@@ -68,6 +68,7 @@ public class EasyModelHostEntityRenderer<T extends Entity & EasyModelEntityHost>
       PoseStack poseStack,
       SubmitNodeCollector submitNodeCollector,
       CameraRenderState cameraRenderState) {
+    super.submit(renderState, poseStack, submitNodeCollector, cameraRenderState);
     if (renderState.easyModelRenderState == null) {
       return;
     }

@@ -68,7 +68,7 @@ public class EasyModelEntities {
     EasyModelServices.setDiagnosticsService(new DefaultEasyModelDiagnosticsService());
 
     if (FMLEnvironment.dist.isClient()) {
-      new EasyModelEntitiesClient();
+      new EasyModelEntitiesClient(modBusGroup);
     }
   }
 

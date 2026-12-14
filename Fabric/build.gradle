@@ -11,9 +11,6 @@ base {
 }
 
 loom {
-  // Access Widener
-  accessWidenerPath = file("src/main/resources/${mod_namespace}.accesswidener")
-
   // Run configurations
   runs {
     client {
@@ -40,14 +37,6 @@ loom {
       vmArg "-Dfabric-api.gametest"
       vmArg "-D${project.mod_id}.gametest=true"
     }
-
-    if (project.rootProject.findProperty('clientRuntimeTest')?.isAvailable()) {
-      clientTest {
-        client()
-        setConfigName("Fabric Client Test")
-        runDir("run/clienttest")
-      }
-    }
   }
 }
 
@@ -59,10 +48,6 @@ dependencies {
 
   // Include Common code
   implementation project(":Common")
-
-  if (rootProject.findProperty('clientRuntimeTest')?.isClientTestRun()) {
-    localRuntime rootProject.clientRuntimeTest.toolkitCoordinate('fabric')
-  }
 }
 
 def commonProject = project(":Common")
@@ -95,6 +80,13 @@ tasks.named('compileJava', JavaCompile).configure {
 
 tasks.withType(Test).configureEach {
   failOnNoDiscoveredTests = false
+}
+
+tasks.named('jar', Jar).configure {
+  inputs.property('fabricGameTestEntrypoints', 'stripped')
+  filesMatching('fabric.mod.json') {
+    filter { String line -> line.contains('.gametest.') ? null : line }
+  }
 }
 
 publishing {

@@ -19,6 +19,8 @@
 
 package de.markusbordihn.easymodelentities.api.data;
 
+import net.minecraft.world.phys.Vec3;
+
 public final class EasyModelDisplaySettings {
 
   public static final float MIN_OPACITY = 0.0f;
@@ -42,6 +44,12 @@ public final class EasyModelDisplaySettings {
               + MAX_SHOULDER_OFFSET
               + ".");
     }
+  }
+
+  public static boolean isValidShoulderOffset(Vec3 shoulderOffset) {
+    return isShoulderOffsetComponent(shoulderOffset.x)
+        && isShoulderOffsetComponent(shoulderOffset.y)
+        && isShoulderOffsetComponent(shoulderOffset.z);
   }
 
   private static boolean isShoulderOffsetComponent(double value) {

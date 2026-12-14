@@ -310,7 +310,7 @@ public final class EasyModelEntityRenderBackend {
       return 0.0f;
     }
     float verticalMotion = (float) Math.abs(livingEntity.getDeltaMovement().y);
-    float motionFactor = Mth.clamp(verticalMotion / AIRBORNE_MOTION_RANGE, 0.0f, 1.0f);
+    float motionFactor = Math.clamp(verticalMotion / AIRBORNE_MOTION_RANGE, 0.0f, 1.0f);
     return AIRBORNE_BASE + (1.0f - AIRBORNE_BASE) * motionFactor;
   }
 

@@ -29,11 +29,11 @@ import com.mojang.brigadier.builder.ArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import de.markusbordihn.easymodelentities.api.EasyModelEntitiesApi;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.permissions.Permissions;
 import net.minecraft.world.entity.Entity;
 
 final class EasyModelBehaviorCommand {
@@ -42,7 +42,7 @@ final class EasyModelBehaviorCommand {
 
   static ArgumentBuilder<CommandSourceStack, ?> register() {
     return Commands.literal("behavior")
-        .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
+        .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
         .then(
             Commands.literal("set")
                 .then(

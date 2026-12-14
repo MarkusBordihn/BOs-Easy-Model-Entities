@@ -79,7 +79,7 @@ public final class EasyModelBakedModelRenderer {
   private static final int OPAQUE_ALPHA = 255;
   private static final int MISSING_CLIP_WARN_CACHE_LIMIT = 512;
   private static final ThreadLocal<float[]> ANIMATION_SAMPLE =
-      ThreadLocal.withInitial(() -> new float[6]);
+      ThreadLocal.withInitial(() -> new float[ModelAnimationBoneTrack.SAMPLE_SIZE]);
   private static final Map<String, Boolean> MISSING_CLIP_WARNINGS =
       Collections.synchronizedMap(
           new LinkedHashMap<>() {
@@ -89,6 +89,7 @@ public final class EasyModelBakedModelRenderer {
             }
           });
   private static final float PIXEL = 1.0f / 16.0f;
+  private static final float MIN_PART_SCALE = 1.0e-4f;
   private static final float WALK_SWING_FREQUENCY = 0.6662f;
   private static final float WALK_ROTATION_SCALE = 1.4f;
   private static final float MIN_QUADRUPED_WALK_ROTATION = Mth.PI / 4.0f;
@@ -1322,12 +1323,7 @@ public final class EasyModelBakedModelRenderer {
         rotation.x() + animationTransform.xRotation(),
         rotation.y() + animationTransform.yRotation(),
         rotation.z() + animationTransform.zRotation());
-    if (animationTransform.scaleX() != 1.0f
-        || animationTransform.scaleY() != 1.0f
-        || animationTransform.scaleZ() != 1.0f) {
-      poseStack.scale(
-          animationTransform.scaleX(), animationTransform.scaleY(), animationTransform.scaleZ());
-    }
+    scalePart(poseStack, animationTransform);
 
     if (animationTransform.visible()) {
       if (partPoseListener != EasyModelPartPoseListener.NONE
@@ -1396,6 +1392,19 @@ public final class EasyModelBakedModelRenderer {
         new Matrix3f(poseStack.last().normal()),
         cubeMin,
         cubeMax);
+  }
+
+  static void scalePart(PoseStack poseStack, EasyModelPartTransform transform) {
+    if (transform.scaleX() != 1.0f || transform.scaleY() != 1.0f || transform.scaleZ() != 1.0f) {
+      poseStack.scale(
+          nonZeroScale(transform.scaleX()),
+          nonZeroScale(transform.scaleY()),
+          nonZeroScale(transform.scaleZ()));
+    }
+  }
+
+  private static float nonZeroScale(float scale) {
+    return Math.abs(scale) < MIN_PART_SCALE ? Math.copySign(MIN_PART_SCALE, scale) : scale;
   }
 
   private static EasyModelPartTransform animationRotation(
@@ -1475,11 +1484,11 @@ public final class EasyModelBakedModelRenderer {
     if (clip != null) {
       ModelAnimationBoneTrack track = clip.track(modelPart.name());
       if (track != null) {
-        baseTransform = keyframeTransform(track, clipTime, animationSample);
+        baseTransform = keyframeTransform(track, clipTime, clip.loop(), animationSample);
       }
     }
     if (baseTransform == null) {
-      if (explicitOnly) {
+      if (explicitOnly || renderState.bodyType() == ModelBodyType.STATIC) {
         return EasyModelPartTransform.NONE;
       }
 
@@ -1510,7 +1519,7 @@ public final class EasyModelBakedModelRenderer {
 
   static EasyModelPartTransform interpolate(
       EasyModelPartTransform from, EasyModelPartTransform to, float progress) {
-    float clampedProgress = Mth.clamp(progress, 0.0f, 1.0f);
+    float clampedProgress = Math.clamp(progress, 0.0f, 1.0f);
     return new EasyModelPartTransform(
         interpolateAngle(from.xRotation(), to.xRotation(), clampedProgress),
         interpolateAngle(from.yRotation(), to.yRotation(), clampedProgress),
@@ -1635,7 +1644,7 @@ public final class EasyModelBakedModelRenderer {
       Boolean loopOverride) {
     boolean automatic = animation == EasyModelAnimation.AUTO;
     if (automatic && isAttackClip(clip) && clip.length() > 0.0f) {
-      return Mth.clamp(attackAmount, 0.0f, 1.0f) * clip.length();
+      return Math.clamp(attackAmount, 0.0f, 1.0f) * clip.length();
     }
     if (automatic && isMovementClip(clip) && clip.length() > 0.0f) {
       return Mth.positiveModulo(walkCycles(renderState, limbSwing), 1.0f) * clip.length();
@@ -1761,7 +1770,7 @@ public final class EasyModelBakedModelRenderer {
     if (animation == EasyModelAnimation.DEATH) {
       return deathTransform(
           part,
-          Mth.clamp(
+          Math.clamp(
               animationTicks / (EasyModelFallbackAnimation.length(animation) * 20.0f), 0.0f, 1.0f));
     }
     if (animation == EasyModelAnimation.SIT) {
@@ -1915,8 +1924,8 @@ public final class EasyModelBakedModelRenderer {
   }
 
   private static EasyModelPartTransform keyframeTransform(
-      ModelAnimationBoneTrack track, float clipTime, float[] animationSample) {
-    track.sample(clipTime, animationSample, 0);
+      ModelAnimationBoneTrack track, float clipTime, boolean loop, float[] animationSample) {
+    track.sample(clipTime, loop, animationSample, 0);
     return new EasyModelPartTransform(
         animationSample[0],
         animationSample[1],
@@ -1924,9 +1933,9 @@ public final class EasyModelBakedModelRenderer {
         animationSample[3],
         animationSample[4],
         animationSample[5],
-        1.0f,
-        1.0f,
-        1.0f,
+        animationSample[6],
+        animationSample[7],
+        animationSample[8],
         true);
   }
 
@@ -2097,8 +2106,7 @@ public final class EasyModelBakedModelRenderer {
   }
 
   static boolean explicitAnimationOnly(EasyModelRenderState renderState) {
-    return renderState.animation().mode() == ModelAnimationMode.NONE
-        || renderState.bodyType() == ModelBodyType.STATIC;
+    return renderState.animation().mode() == ModelAnimationMode.NONE;
   }
 
   private static void rotate(

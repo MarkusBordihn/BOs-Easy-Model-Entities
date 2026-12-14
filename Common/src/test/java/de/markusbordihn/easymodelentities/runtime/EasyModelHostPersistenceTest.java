@@ -168,6 +168,14 @@ class EasyModelHostPersistenceTest {
   }
 
   @Test
+  @DisplayName("A hand-edited NaN or out-of-range shoulder offset reads as zero")
+  void invalidShoulderOffsetReadsAsZero() {
+    assertEquals(
+        Vec3.ZERO, read(writeShoulderOffset(new Vec3(Double.NaN, 0.0, 0.0))).shoulderOffset());
+    assertEquals(Vec3.ZERO, read(writeShoulderOffset(new Vec3(0.0, 50.0, 0.0))).shoulderOffset());
+  }
+
+  @Test
   void missingShoulderOffsetTagReadsAsZero() {
     assertEquals(Vec3.ZERO, read(new CompoundTag()).shoulderOffset());
   }

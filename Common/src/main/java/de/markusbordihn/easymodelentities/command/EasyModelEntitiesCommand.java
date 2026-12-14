@@ -43,6 +43,8 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import net.minecraft.ChatFormatting;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.IdentifierArgument;
@@ -50,9 +52,10 @@ import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.resources.Identifier;
-import net.minecraft.server.permissions.Permissions;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -73,31 +76,24 @@ public final class EasyModelEntitiesCommand {
                 Commands.literal("list_profiles").executes(EasyModelEntitiesCommand::listProfiles))
             .then(
                 Commands.literal("validate_profiles")
-                    .requires(
-                        source ->
-                            source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
+                    .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
                     .executes(EasyModelEntitiesCommand::validateProfiles))
             .then(
                 Commands.literal("debug_profile")
-                    .requires(
-                        source ->
-                            source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
+                    .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
                     .then(profileIdArgument().executes(EasyModelEntitiesCommand::debugProfile)))
             .then(
                 Commands.literal("summon")
-                    .requires(
-                        source ->
-                            source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
+                    .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
                     .then(profileIdArgument().executes(EasyModelEntitiesCommand::summon)))
             .then(
                 Commands.literal("place_block")
-                    .requires(
-                        source ->
-                            source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
+                    .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
                     .then(
                         profileIdArgument()
                             .executes(EasyModelEntitiesCommand::placeBlock)
                             .then(blockPosition().executes(EasyModelEntitiesCommand::placeBlock))))
+            .then(EasyModelGiveCommand.register())
             .then(EasyModelAnimationCommand.register())
             .then(EasyModelTextureCommand.register())
             .then(EasyModelBehaviorCommand.register())
@@ -107,18 +103,36 @@ public final class EasyModelEntitiesCommand {
   }
 
   static List<String> listProfileLines() {
+    return listProfileComponents().stream().map(Component::getString).toList();
+  }
+
+  static List<Component> listProfileComponents() {
     List<EasyModelEntityProfile> profiles = sortedProfiles();
     if (profiles.isEmpty()) {
-      return List.of("No Easy Model Entities profiles loaded.");
+      return List.of(Component.literal("No Easy Model Entities profiles loaded."));
     }
 
-    return profiles.stream()
-        .map(
-            profile ->
-                profile.id()
-                    + " "
-                    + (profile.isActive() ? "active" : "invalid: " + profile.status().name()))
-        .toList();
+    return profiles.stream().map(EasyModelEntitiesCommand::listProfileComponent).toList();
+  }
+
+  private static Component listProfileComponent(EasyModelEntityProfile profile) {
+    String profileId = profile.id().toString();
+    Component copyableProfileId =
+        Component.literal(profileId)
+            .withStyle(
+                style ->
+                    style
+                        .withClickEvent(new ClickEvent.CopyToClipboard(profileId))
+                        .withHoverEvent(
+                            new HoverEvent.ShowText(
+                                Component.translatable(
+                                    "commands.easy_model_entities.list_profiles.copy"))));
+    Component status =
+        profile.isActive()
+            ? Component.literal("active").withStyle(ChatFormatting.GREEN)
+            : Component.literal("invalid: " + profile.status().name())
+                .withStyle(ChatFormatting.RED);
+    return Component.empty().append(copyableProfileId).append(" ").append(status);
   }
 
   static List<String> validateProfileLines() {
@@ -213,7 +227,9 @@ public final class EasyModelEntitiesCommand {
   }
 
   private static int listProfiles(CommandContext<CommandSourceStack> context) {
-    return sendSuccess(context.getSource(), listProfileLines());
+    List<Component> lines = listProfileComponents();
+    lines.forEach(line -> context.getSource().sendSuccess(() -> line, false));
+    return lines.size();
   }
 
   private static int validateProfiles(CommandContext<CommandSourceStack> context) {
@@ -266,7 +282,7 @@ public final class EasyModelEntitiesCommand {
         EasyModelServices.profileService().getProfile(profileId).orElseThrow();
     Identifier blockId = blockIdForProfile(profile).orElseThrow();
     Block block = BuiltInRegistries.BLOCK.get(blockId).map(Holder.Reference::value).orElse(null);
-    if (block == Blocks.AIR) {
+    if (block == null || block == Blocks.AIR) {
       source.sendFailure(
           Component.literal("Missing Easy Model Entities host block " + blockId + "."));
       return 0;
@@ -299,12 +315,10 @@ public final class EasyModelEntitiesCommand {
   static ArgumentBuilder<CommandSourceStack, ?> profileIdArgument() {
     return Commands.argument(PROFILE_ID_ARGUMENT, IdentifierArgument.id())
         .suggests(
-            (context, builder) -> {
-              EasyModelServices.profileService()
-                  .getProfileIds()
-                  .forEach(profileId -> builder.suggest(profileId.toString()));
-              return builder.buildFuture();
-            });
+            EasyModelCommandSuggestions.suggestStrings(
+                () ->
+                    EasyModelServices.profileService().getProfileIds().stream()
+                        .map(Identifier::toString)));
   }
 
   static Identifier parseProfileId(CommandContext<CommandSourceStack> context) {

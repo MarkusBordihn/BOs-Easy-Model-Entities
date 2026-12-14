@@ -21,6 +21,7 @@ package de.markusbordihn.easymodelentities.command;
 
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.suggestion.Suggestion;
+import com.mojang.brigadier.suggestion.SuggestionProvider;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import java.util.Collection;
@@ -31,9 +32,12 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
 import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.commands.suggestions.SuggestionContext;
+import net.minecraft.commands.suggestions.SuggestionProviders;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
@@ -48,23 +52,34 @@ final class EasyModelCommandSuggestions {
 
   private EasyModelCommandSuggestions() {}
 
-  static CompletableFuture<Suggestions> suggestEntities(
-      CommandContext<CommandSourceStack> context,
+  static SuggestionProvider<CommandSourceStack> suggestStrings(
+      Supplier<Stream<String>> suggestions) {
+    return SuggestionProviders.serverOnly(
+        (server, context, builder) -> SuggestionContext.suggest(suggestions.get(), builder));
+  }
+
+  static SuggestionProvider<CommandSourceStack> suggestEntities(Predicate<Entity> predicate) {
+    return SuggestionProviders.serverOnly(
+        (server, context, builder) -> suggestEntities(context, builder, predicate));
+  }
+
+  private static CompletableFuture<Suggestions> suggestEntities(
+      CommandContext<? extends SuggestionContext> context,
       SuggestionsBuilder builder,
       Predicate<Entity> predicate) {
-    CommandSourceStack source = context.getSource();
+    SuggestionContext source = context.getSource();
     CompletableFuture<Suggestions> selectorSuggestions =
         EntityArgument.entities()
             .listSuggestions(context, builder)
             .thenApply(
-                suggestions -> withoutPlayerTargets(suggestions, source.getOnlinePlayerNames()));
+                suggestions -> withoutPlayerTargets(suggestions, source.onlinePlayerNames()));
     Optional<Entity> crosshairEntity = findCrosshairEntity(source, predicate);
     if (crosshairEntity.isEmpty()) {
       return selectorSuggestions;
     }
 
     SuggestionsBuilder crosshairBuilder = builder.restart();
-    SharedSuggestionProvider.suggest(
+    SuggestionContext.suggest(
         List.of(crosshairEntity.get().getStringUUID()), crosshairBuilder);
     return selectorSuggestions.thenApply(
         suggestions ->
@@ -85,8 +100,8 @@ final class EasyModelCommandSuggestions {
   }
 
   static Optional<Entity> findCrosshairEntity(
-      CommandSourceStack source, Predicate<Entity> predicate) {
-    Entity viewer = source.getEntity();
+      SuggestionContext source, Predicate<Entity> predicate) {
+    Entity viewer = source.entity();
     if (viewer == null) {
       return Optional.empty();
     }
@@ -103,7 +118,7 @@ final class EasyModelCommandSuggestions {
         viewer.getBoundingBox().expandTowards(viewVector).inflate(NEAR_CROSSHAIR_RADIUS);
     Collection<Entity> candidates =
         source
-            .getLevel()
+            .level()
             .getEntities(
                 viewer, searchArea, entity -> entity.isPickable() && predicate.test(entity));
     return findCrosshairEntity(start, end, candidates);

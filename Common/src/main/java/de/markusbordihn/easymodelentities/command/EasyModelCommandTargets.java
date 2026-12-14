@@ -55,9 +55,7 @@ final class EasyModelCommandTargets {
 
   static ArgumentBuilder<CommandSourceStack, ?> entityTargets(Predicate<Entity> predicate) {
     return Commands.argument(TARGETS_ARGUMENT, EntityArgument.entities())
-        .suggests(
-            (context, builder) ->
-                EasyModelCommandSuggestions.suggestEntities(context, builder, predicate));
+        .suggests(EasyModelCommandSuggestions.suggestEntities(predicate));
   }
 
   static ArgumentBuilder<CommandSourceStack, ?> blockPosition() {

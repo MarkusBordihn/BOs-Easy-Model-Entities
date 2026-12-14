@@ -25,17 +25,17 @@ import static de.markusbordihn.easymodelentities.command.EasyModelCommandTargets
 import static de.markusbordihn.easymodelentities.command.EasyModelCommandTargets.targetBranches;
 import static de.markusbordihn.easymodelentities.command.EasyModelCommandTargets.updateMutables;
 
-import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.builder.ArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import de.markusbordihn.easymodelentities.api.EasyModelBlockEntitiesApi;
 import de.markusbordihn.easymodelentities.api.EasyModelEntitiesApi;
 import de.markusbordihn.easymodelentities.api.data.EasyModelDisplaySettings;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.IntegerArgument;
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.permissions.Permissions;
 
 final class EasyModelDisplayCommand {
 
@@ -48,7 +48,7 @@ final class EasyModelDisplayCommand {
 
   static ArgumentBuilder<CommandSourceStack, ?> register() {
     return Commands.literal("display")
-        .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
+        .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
         .then(opacityCommand())
         .then(lightCommand());
   }
@@ -102,20 +102,20 @@ final class EasyModelDisplayCommand {
 
   private static ArgumentBuilder<CommandSourceStack, ?> opacityArgument() {
     return Commands.argument(
-        OPACITY_ARGUMENT, IntegerArgumentType.integer(MIN_OPACITY_PERCENT, MAX_OPACITY_PERCENT));
+        OPACITY_ARGUMENT, IntegerArgument.integer(MIN_OPACITY_PERCENT, MAX_OPACITY_PERCENT));
   }
 
   private static ArgumentBuilder<CommandSourceStack, ?> lightLevelArgument() {
     return Commands.argument(
         LIGHT_LEVEL_ARGUMENT,
-        IntegerArgumentType.integer(
+        IntegerArgument.integer(
             EasyModelDisplaySettings.MIN_LIGHT_LEVEL, EasyModelDisplaySettings.MAX_LIGHT_LEVEL));
   }
 
   private static int setOpacity(CommandContext<CommandSourceStack> context, boolean blockTarget)
       throws CommandSyntaxException {
     float opacity =
-        IntegerArgumentType.getInteger(context, OPACITY_ARGUMENT) / (float) MAX_OPACITY_PERCENT;
+        IntegerArgument.getInteger(context, OPACITY_ARGUMENT) / (float) MAX_OPACITY_PERCENT;
     return updateMutables(
         context,
         blockTarget,
@@ -136,7 +136,7 @@ final class EasyModelDisplayCommand {
 
   private static int setLightLevel(CommandContext<CommandSourceStack> context, boolean blockTarget)
       throws CommandSyntaxException {
-    int lightLevel = IntegerArgumentType.getInteger(context, LIGHT_LEVEL_ARGUMENT);
+    int lightLevel = IntegerArgument.getInteger(context, LIGHT_LEVEL_ARGUMENT);
     return updateMutables(
         context,
         blockTarget,

@@ -26,12 +26,10 @@ import static de.markusbordihn.easymodelentities.command.EasyModelCommandTargets
 import static de.markusbordihn.easymodelentities.command.EasyModelCommandTargets.updateMutables;
 import static de.markusbordihn.easymodelentities.command.EasyModelCommandTargets.updateRenderables;
 
-import com.mojang.brigadier.arguments.FloatArgumentType;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.ArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.brigadier.suggestion.SuggestionProvider;
 import de.markusbordihn.easymodelentities.api.EasyModelBlockEntitiesApi;
 import de.markusbordihn.easymodelentities.api.EasyModelEntitiesApi;
 import de.markusbordihn.easymodelentities.api.data.EasyModelAnimation;
@@ -49,11 +47,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.stream.Stream;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
-import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.arguments.FloatArgument;
+import net.minecraft.commands.arguments.IntegerArgument;
+import net.minecraft.commands.arguments.StringArgument;
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.permissions.Permissions;
 
 final class EasyModelAnimationCommand {
 
@@ -71,7 +71,7 @@ final class EasyModelAnimationCommand {
 
   static ArgumentBuilder<CommandSourceStack, ?> register() {
     return Commands.literal("animation")
-        .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
+        .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
         .then(playCommand())
         .then(stopCommand())
         .then(restartCommand())
@@ -91,10 +91,10 @@ final class EasyModelAnimationCommand {
   }
 
   private static ArgumentBuilder<CommandSourceStack, ?> playSequenceArgument(boolean blockTarget) {
-    return Commands.argument(CLIPS_ARGUMENT, StringArgumentType.string())
+    return Commands.argument(CLIPS_ARGUMENT, StringArgument.string())
         .suggests(
-            (context, builder) ->
-                SharedSuggestionProvider.suggest(
+            EasyModelCommandSuggestions.suggestStrings(
+                () ->
                     Stream.of(
                         "\""
                             + ModelAnimationClips.IDLE
@@ -102,30 +102,24 @@ final class EasyModelAnimationCommand {
                             + ModelAnimationClips.WALK
                             + ","
                             + ModelAnimationClips.IDLE
-                            + "\""),
-                    builder))
+                            + "\"")))
         .executes(context -> playSequence(context, blockTarget, false))
         .then(
             Commands.literal("fallback")
                 .then(
-                    Commands.argument(ANIMATION_ARGUMENT, StringArgumentType.string())
-                        .suggests(
-                            (context, builder) ->
-                                SharedSuggestionProvider.suggest(
-                                    EasyModelAnimation.standardStates().stream()
-                                        .map(EasyModelAnimation::serializedName),
-                                    builder))
+                    Commands.argument(ANIMATION_ARGUMENT, StringArgument.string())
+                        .suggests(standardStateSuggestions())
                         .executes(context -> playSequence(context, blockTarget, true))));
   }
 
   private static ArgumentBuilder<CommandSourceStack, ?> playAnimationArgument(
       boolean blockTarget, boolean randomPick) {
     return Commands.argument(
-            randomPick ? CLIPS_ARGUMENT : ANIMATION_ARGUMENT, StringArgumentType.string())
+            randomPick ? CLIPS_ARGUMENT : ANIMATION_ARGUMENT, StringArgument.string())
         .suggests(
-            (context, builder) ->
-                randomPick
-                    ? SharedSuggestionProvider.suggest(
+            randomPick
+                ? EasyModelCommandSuggestions.suggestStrings(
+                    () ->
                         Stream.of(
                             "\""
                                 + ModelAnimationClips.IDLE
@@ -133,12 +127,8 @@ final class EasyModelAnimationCommand {
                                 + ModelAnimationClips.IDLE
                                 + "_2,"
                                 + ModelAnimationClips.IDLE
-                                + "_3\""),
-                        builder)
-                    : SharedSuggestionProvider.suggest(
-                        EasyModelAnimation.standardStates().stream()
-                            .map(EasyModelAnimation::serializedName),
-                        builder))
+                                + "_3\""))
+                : standardStateSuggestions())
         .executes(
             context ->
                 play(
@@ -153,7 +143,7 @@ final class EasyModelAnimationCommand {
         .then(
             Commands.literal("repeat")
                 .then(
-                    Commands.argument(REPEAT_COUNT_ARGUMENT, IntegerArgumentType.integer(1))
+                    Commands.argument(REPEAT_COUNT_ARGUMENT, IntegerArgument.integer(1))
                         .executes(
                             context ->
                                 play(
@@ -225,7 +215,7 @@ final class EasyModelAnimationCommand {
                     new EasyModelAnimationTransition(
                         timing, EasyModelAnimationTransition.DEFAULT_BLEND_DURATION_TICKS)))
         .then(
-            Commands.argument(BLEND_TICKS_ARGUMENT, FloatArgumentType.floatArg(0.0f))
+            Commands.argument(BLEND_TICKS_ARGUMENT, FloatArgument.floatArg(0.0f))
                 .executes(
                     context ->
                         play(
@@ -235,7 +225,7 @@ final class EasyModelAnimationCommand {
                             playback(context, mode, 0.0f),
                             transition(context, timing)))
                 .then(
-                    Commands.argument(DURATION_TICKS_ARGUMENT, FloatArgumentType.floatArg(0.0f))
+                    Commands.argument(DURATION_TICKS_ARGUMENT, FloatArgument.floatArg(0.0f))
                         .executes(
                             context ->
                                 play(
@@ -245,13 +235,13 @@ final class EasyModelAnimationCommand {
                                     playback(
                                         context,
                                         mode,
-                                        FloatArgumentType.getFloat(
+                                        FloatArgument.getFloat(
                                             context, DURATION_TICKS_ARGUMENT)),
                                     transition(context, timing)))
                         .then(
                             Commands.argument(
                                     SPEED_ARGUMENT,
-                                    FloatArgumentType.floatArg(
+                                    FloatArgument.floatArg(
                                         EasyModelAnimationPlayback.MIN_SPEED,
                                         EasyModelAnimationPlayback.MAX_SPEED))
                                 .executes(
@@ -263,10 +253,10 @@ final class EasyModelAnimationCommand {
                                             playback(
                                                     context,
                                                     mode,
-                                                    FloatArgumentType.getFloat(
+                                                    FloatArgument.getFloat(
                                                         context, DURATION_TICKS_ARGUMENT))
                                                 .withSpeed(
-                                                    FloatArgumentType.getFloat(
+                                                    FloatArgument.getFloat(
                                                         context, SPEED_ARGUMENT)),
                                             transition(context, timing))))));
   }
@@ -295,7 +285,7 @@ final class EasyModelAnimationCommand {
         .executes(
             context -> stop(context, blockTarget, new EasyModelAnimationTransition(timing, 0.0f)))
         .then(
-            Commands.argument(BLEND_TICKS_ARGUMENT, FloatArgumentType.floatArg(0.0f))
+            Commands.argument(BLEND_TICKS_ARGUMENT, FloatArgument.floatArg(0.0f))
                 .executes(context -> stop(context, blockTarget, transition(context, timing))));
   }
 
@@ -320,15 +310,15 @@ final class EasyModelAnimationCommand {
         (target, blockTarget) -> target.executes(context -> get(context, blockTarget)));
   }
 
+  private static SuggestionProvider<CommandSourceStack> standardStateSuggestions() {
+    return EasyModelCommandSuggestions.suggestStrings(
+        () -> EasyModelAnimation.standardStates().stream().map(EasyModelAnimation::serializedName));
+  }
+
   private static ArgumentBuilder<CommandSourceStack, ?> stateArgument(boolean blockTarget) {
     ArgumentBuilder<CommandSourceStack, ?> stateArgument =
-        Commands.argument(STATE_ARGUMENT, StringArgumentType.string())
-            .suggests(
-                (context, builder) ->
-                    SharedSuggestionProvider.suggest(
-                        EasyModelAnimation.standardStates().stream()
-                            .map(EasyModelAnimation::serializedName),
-                        builder))
+        Commands.argument(STATE_ARGUMENT, StringArgument.string())
+            .suggests(standardStateSuggestions())
             .executes(context -> set(context, blockTarget, EasyModelAnimationLoop.CLIP));
     for (EasyModelAnimationLoop loop : EasyModelAnimationLoop.values()) {
       stateArgument =
@@ -351,7 +341,7 @@ final class EasyModelAnimationCommand {
     }
 
     Optional<EasyModelAnimation> animation =
-        parseAnimation(StringArgumentType.getString(context, ANIMATION_ARGUMENT));
+        parseAnimation(StringArgument.getString(context, ANIMATION_ARGUMENT));
     if (animation.isEmpty()) {
       context.getSource().sendFailure(Component.literal(INVALID_ANIMATION_MESSAGE));
       return 0;
@@ -375,7 +365,7 @@ final class EasyModelAnimationCommand {
       EasyModelAnimationTransition transition)
       throws CommandSyntaxException {
     List<EasyModelAnimation> candidates =
-        parseAnimations(StringArgumentType.getString(context, CLIPS_ARGUMENT));
+        parseAnimations(StringArgument.getString(context, CLIPS_ARGUMENT));
     if (candidates.isEmpty()) {
       context.getSource().sendFailure(Component.literal(INVALID_ANIMATION_MESSAGE));
       return 0;
@@ -396,10 +386,10 @@ final class EasyModelAnimationCommand {
       CommandContext<CommandSourceStack> context, boolean blockTarget, boolean withFallback)
       throws CommandSyntaxException {
     List<EasyModelAnimation> animations =
-        parseAnimationSequence(StringArgumentType.getString(context, CLIPS_ARGUMENT));
+        parseAnimationSequence(StringArgument.getString(context, CLIPS_ARGUMENT));
     Optional<EasyModelAnimation> fallback =
         withFallback
-            ? parseAnimation(StringArgumentType.getString(context, ANIMATION_ARGUMENT))
+            ? parseAnimation(StringArgument.getString(context, ANIMATION_ARGUMENT))
             : Optional.of(EasyModelAnimation.AUTO);
     if (animations.isEmpty() || fallback.isEmpty()) {
       context.getSource().sendFailure(Component.literal(INVALID_ANIMATION_MESSAGE));
@@ -443,7 +433,7 @@ final class EasyModelAnimationCommand {
       CommandContext<CommandSourceStack> context, boolean blockTarget, EasyModelAnimationLoop loop)
       throws CommandSyntaxException {
     Optional<EasyModelAnimation> animation =
-        parseAnimation(StringArgumentType.getString(context, STATE_ARGUMENT));
+        parseAnimation(StringArgument.getString(context, STATE_ARGUMENT));
     if (animation.isEmpty()) {
       context.getSource().sendFailure(Component.literal(INVALID_ANIMATION_MESSAGE));
       return 0;
@@ -546,7 +536,7 @@ final class EasyModelAnimationCommand {
       float durationTicks) {
     int repeatCount =
         mode == EasyModelAnimationPlaybackMode.REPEAT
-            ? IntegerArgumentType.getInteger(context, REPEAT_COUNT_ARGUMENT)
+            ? IntegerArgument.getInteger(context, REPEAT_COUNT_ARGUMENT)
             : 1;
     return new EasyModelAnimationPlayback(mode, repeatCount, durationTicks);
   }
@@ -554,6 +544,6 @@ final class EasyModelAnimationCommand {
   private static EasyModelAnimationTransition transition(
       CommandContext<CommandSourceStack> context, EasyModelAnimationSwitchTiming timing) {
     return new EasyModelAnimationTransition(
-        timing, FloatArgumentType.getFloat(context, BLEND_TICKS_ARGUMENT));
+        timing, FloatArgument.getFloat(context, BLEND_TICKS_ARGUMENT));
   }
 }

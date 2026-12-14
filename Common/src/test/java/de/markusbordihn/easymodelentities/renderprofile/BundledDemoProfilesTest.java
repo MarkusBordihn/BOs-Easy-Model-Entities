@@ -38,11 +38,15 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import javax.imageio.ImageIO;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackResources;
@@ -74,7 +78,9 @@ class BundledDemoProfilesTest {
           new Demo("entity/custom_strider", ModelBodyType.QUADRUPED),
           new Demo("entity/text_example", ModelBodyType.STATIC),
           new Demo("block_entity/shrine", ModelBodyType.STATIC),
-          new Demo("block_entity/scarecrow", ModelBodyType.STATIC));
+          new Demo("block_entity/scarecrow", ModelBodyType.STATIC),
+          new Demo("entity/acorn_trotter", ModelBodyType.QUADRUPED),
+          new Demo("block_entity/music_box", ModelBodyType.STATIC));
 
   private static void assertDemo(String path, ModelBodyType bodyType) throws Exception {
     Identifier id = Identifier.fromNamespaceAndPath(EXAMPLES_NAMESPACE, path);
@@ -207,6 +213,56 @@ class BundledDemoProfilesTest {
             2, exampleTexture("scarecrow_body")),
         bakeResult.bakedModel().textures());
     assertEquals(List.of(), bakeResult.validationIssues());
+  }
+
+  @Test
+  @DisplayName("Every bundled example profile is in the demo list")
+  void demoListCoversEveryBundledProfile() throws Exception {
+    Path profilesFolder =
+        Path.of(
+            BundledDemoProfilesTest.class
+                .getClassLoader()
+                .getResource("data/" + EXAMPLES_NAMESPACE + "/easy_model_entities/profiles")
+                .toURI());
+    Set<String> bundledProfiles;
+    try (Stream<Path> files = Files.walk(profilesFolder)) {
+      bundledProfiles =
+          files
+              .filter(file -> file.toString().endsWith(".json"))
+              .map(file -> profilesFolder.relativize(file).toString().replace('\\', '/'))
+              .map(file -> file.substring(0, file.length() - ".json".length()))
+              .collect(Collectors.toSet());
+    }
+
+    assertEquals(bundledProfiles, DEMOS.stream().map(Demo::path).collect(Collectors.toSet()));
+  }
+
+  @Test
+  @DisplayName("The music box block entity plays its idle clip on its own")
+  void musicBoxPlaysItsClipsAutomatically() throws Exception {
+    EasyModelRenderProfile renderProfile =
+        parseRenderProfile(
+            Identifier.fromNamespaceAndPath(EXAMPLES_NAMESPACE, "block_entity/music_box"));
+    ModelBakeResult bakeResult =
+        ModelBakeService.createDefault().bake(renderProfile, bundledResourceManager());
+
+    assertEquals(ModelBodyType.STATIC, renderProfile.bodyType());
+    assertEquals(ModelAnimationMode.AUTOMATIC, renderProfile.animation().mode());
+    assertTrue(bakeResult.bakedModel().animations().containsKey("idle"));
+  }
+
+  @Test
+  @DisplayName("The shrine has two idle clips to pick from at random")
+  void shrineHasTwoIdleClips() throws Exception {
+    EasyModelRenderProfile renderProfile =
+        parseRenderProfile(
+            Identifier.fromNamespaceAndPath(EXAMPLES_NAMESPACE, "block_entity/shrine"));
+    ModelBakeResult bakeResult =
+        ModelBakeService.createDefault().bake(renderProfile, bundledResourceManager());
+
+    assertEquals(ModelAnimationMode.RANDOM_IDLE, renderProfile.animation().mode());
+    assertTrue(
+        bakeResult.bakedModel().animations().keySet().containsAll(Set.of("idle", "idle_2")));
   }
 
   @Test

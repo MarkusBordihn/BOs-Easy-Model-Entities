@@ -19,17 +19,25 @@
 
 package de.markusbordihn.easymodelentities;
 
-import de.markusbordihn.easymodelentities.client.render.EasyModelHostBlockEntityRenderer;
-import de.markusbordihn.easymodelentities.client.render.EasyModelHostEntityRenderer;
+import com.mojang.serialization.MapCodec;
+import de.markusbordihn.easymodelentities.client.render.EasyModelHostRendererProviders;
 import de.markusbordihn.easymodelentities.client.render.EasyModelShoulderLayer;
 import de.markusbordihn.easymodelentities.client.render.EasyModelSpawnItemSpecialRendererUnbaked;
+import de.markusbordihn.easymodelentities.registry.ModelBlockEntityTypeIds;
+import de.markusbordihn.easymodelentities.registry.ModelEntityTypeIds;
 import de.markusbordihn.easymodelentities.renderprofile.ModelRenderProfileReloadListener;
+import net.minecraft.client.core.registries.ClientRegistries;
+import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.renderer.entity.EntityRenderer;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.player.AvatarRenderer;
-import net.minecraft.client.renderer.special.SpecialModelRenderers;
+import net.minecraft.client.renderer.special.SpecialModelRenderer;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.PlayerModelType;
 import net.minecraftforge.client.event.EntityRenderersEvent;
 import net.minecraftforge.client.event.RegisterClientReloadListenersEvent;
+import net.minecraftforge.eventbus.api.bus.BusGroup;
+import net.minecraftforge.registries.DeferredRegister;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -37,14 +45,34 @@ public class EasyModelEntitiesClient {
 
   private static final Logger log = LogManager.getLogger(Constants.LOG_NAME);
 
-  public EasyModelEntitiesClient() {
+  private static final DeferredRegister<EntityRendererProvider<?>> ENTITY_RENDERERS =
+      DeferredRegister.create(ClientRegistries.ENTITY_RENDERER, Constants.MOD_ID);
+  private static final DeferredRegister<BlockEntityRendererProvider<?, ?>>
+      BLOCK_ENTITY_RENDERERS =
+          DeferredRegister.create(ClientRegistries.BLOCK_ENTITY_RENDERER, Constants.MOD_ID);
+  private static final DeferredRegister<MapCodec<? extends SpecialModelRenderer.Unbaked<?>>>
+      SPECIAL_MODEL_RENDERERS =
+          DeferredRegister.create(ClientRegistries.SPECIAL_MODEL_RENDERER_TYPE, Constants.MOD_ID);
+
+  public EasyModelEntitiesClient(BusGroup modBusGroup) {
     log.info("Initializing {} (Forge Client) ...", Constants.MOD_NAME);
-    EntityRenderersEvent.RegisterRenderers.BUS.addListener(this::registerEntityRenderers);
+    for (Identifier entityTypeId : ModelEntityTypeIds.SUPPORTED_HOST_ENTITY_TYPES) {
+      ENTITY_RENDERERS.register(
+          entityTypeId.getPath(), () -> EasyModelHostRendererProviders.entityRenderer(entityTypeId));
+    }
+    for (Identifier blockEntityTypeId : ModelBlockEntityTypeIds.SUPPORTED_HOST_BLOCK_ENTITY_TYPES) {
+      BLOCK_ENTITY_RENDERERS.register(
+          blockEntityTypeId.getPath(),
+          () -> EasyModelHostRendererProviders.blockEntityRenderer(blockEntityTypeId));
+    }
+    SPECIAL_MODEL_RENDERERS.register(
+        EasyModelSpawnItemSpecialRendererUnbaked.ID.getPath(),
+        () -> EasyModelSpawnItemSpecialRendererUnbaked.MAP_CODEC);
+    ENTITY_RENDERERS.register(modBusGroup);
+    BLOCK_ENTITY_RENDERERS.register(modBusGroup);
+    SPECIAL_MODEL_RENDERERS.register(modBusGroup);
     EntityRenderersEvent.AddLayers.BUS.addListener(this::addLayers);
     RegisterClientReloadListenersEvent.BUS.addListener(this::registerClientReloadListeners);
-    SpecialModelRenderers.ID_MAPPER.put(
-        EasyModelSpawnItemSpecialRendererUnbaked.ID,
-        EasyModelSpawnItemSpecialRendererUnbaked.MAP_CODEC);
   }
 
   private void addLayers(EntityRenderersEvent.AddLayers event) {
@@ -54,29 +82,6 @@ public class EasyModelEntitiesClient {
         avatarRenderer.addLayer(new EasyModelShoulderLayer(avatarRenderer));
       }
     }
-  }
-
-  public void registerEntityRenderers(EntityRenderersEvent.RegisterRenderers event) {
-    event.registerEntityRenderer(
-        EasyModelEntityTypes.INSTANCE.groundEntityType(), EasyModelHostEntityRenderer::new);
-    event.registerEntityRenderer(
-        EasyModelEntityTypes.INSTANCE.staticEntityType(), EasyModelHostEntityRenderer::new);
-    event.registerEntityRenderer(
-        EasyModelEntityTypes.INSTANCE.aquaticEntityType(), EasyModelHostEntityRenderer::new);
-    event.registerEntityRenderer(
-        EasyModelEntityTypes.INSTANCE.amphibiousEntityType(), EasyModelHostEntityRenderer::new);
-    event.registerBlockEntityRenderer(
-        EasyModelBlockEntityTypes.INSTANCE.staticBlockEntityType(),
-        EasyModelHostBlockEntityRenderer::new);
-    event.registerBlockEntityRenderer(
-        EasyModelBlockEntityTypes.INSTANCE.tickingBlockEntityType(),
-        EasyModelHostBlockEntityRenderer::new);
-    event.registerBlockEntityRenderer(
-        EasyModelBlockEntityTypes.INSTANCE.animatedBlockEntityType(),
-        EasyModelHostBlockEntityRenderer::new);
-    event.registerBlockEntityRenderer(
-        EasyModelBlockEntityTypes.INSTANCE.animatedRandomlyBlockEntityType(),
-        EasyModelHostBlockEntityRenderer::new);
   }
 
   public void registerClientReloadListeners(RegisterClientReloadListenersEvent event) {

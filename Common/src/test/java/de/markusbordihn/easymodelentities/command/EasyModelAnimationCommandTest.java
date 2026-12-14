@@ -20,20 +20,21 @@
 package de.markusbordihn.easymodelentities.command;
 
 import static java.util.stream.Collectors.joining;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.ParseResults;
 import de.markusbordihn.easymodelentities.api.data.EasyModelAnimation;
 import java.util.List;
 import java.util.stream.IntStream;
 import net.minecraft.SharedConstants;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.ParseBox;
+import net.minecraft.commands.ParseContext;
 import net.minecraft.server.Bootstrap;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -51,13 +52,13 @@ class EasyModelAnimationCommandTest {
     CommandDispatcher<CommandSourceStack> dispatcher = new CommandDispatcher<>();
     dispatcher.register(
         Commands.literal("easy_model_entities").then(EasyModelAnimationCommand.register()));
-    CommandSourceStack source = mock(CommandSourceStack.class);
-    when(source.permissions()).thenReturn(permission -> true);
+    ParseContext context = mock(ParseContext.class);
+    when(context.permissions()).thenReturn(permission -> true);
+    when(context.allowsSelectors()).thenReturn(true);
 
-    ParseResults<CommandSourceStack> result = dispatcher.parse(command, source);
+    ParseBox.Result result = ParseBox.fromFullTree(dispatcher).parse(command, context);
 
-    assertFalse(result.getReader().canRead(), result.getReader().getRemaining());
-    assertTrue(result.getExceptions().isEmpty(), result.getExceptions().toString());
+    assertDoesNotThrow(result::unpack, command);
   }
 
   private static String clipList(int count) {

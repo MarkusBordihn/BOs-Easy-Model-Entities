@@ -36,12 +36,12 @@ import de.markusbordihn.easymodelentities.command.EasyModelCommandTargets.BlockT
 import de.markusbordihn.easymodelentities.data.profile.EasyModelEntityProfile;
 import de.markusbordihn.easymodelentities.registry.EasyModelServices;
 import java.util.Optional;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
-import net.minecraft.server.permissions.Permissions;
 
 final class EasyModelProfileCommand {
 
@@ -49,7 +49,7 @@ final class EasyModelProfileCommand {
 
   static ArgumentBuilder<CommandSourceStack, ?> register() {
     return Commands.literal("profile")
-        .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
+        .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
         .then(
             targetBranches(
                 Commands.literal("get"),

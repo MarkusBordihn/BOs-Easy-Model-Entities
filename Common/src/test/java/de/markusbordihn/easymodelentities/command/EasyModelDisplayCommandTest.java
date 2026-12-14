@@ -19,16 +19,18 @@
 
 package de.markusbordihn.easymodelentities.command;
 
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.ParseResults;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.SharedConstants;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.ParseBox;
+import net.minecraft.commands.ParseContext;
 import net.minecraft.server.Bootstrap;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -42,29 +44,23 @@ class EasyModelDisplayCommandTest {
     Bootstrap.bootStrap();
   }
 
-  private static ParseResults<CommandSourceStack> parse(String command) {
+  private static ParseBox.Result parse(String command) {
     CommandDispatcher<CommandSourceStack> dispatcher = new CommandDispatcher<>();
     dispatcher.register(
         Commands.literal("easy_model_entities").then(EasyModelDisplayCommand.register()));
-    CommandSourceStack source = mock(CommandSourceStack.class);
-    when(source.permissions()).thenReturn(permission -> true);
+    ParseContext context = mock(ParseContext.class);
+    when(context.permissions()).thenReturn(permission -> true);
+    when(context.allowsSelectors()).thenReturn(true);
 
-    return dispatcher.parse(command, source);
+    return ParseBox.fromFullTree(dispatcher).parse(command, context);
   }
 
   private static void assertParses(String command) {
-    ParseResults<CommandSourceStack> result = parse(command);
-
-    assertFalse(result.getReader().canRead(), result.getReader().getRemaining());
-    assertTrue(result.getExceptions().isEmpty(), result.getExceptions().toString());
+    assertDoesNotThrow(parse(command)::unpack, command);
   }
 
   private static void assertRejects(String command) {
-    ParseResults<CommandSourceStack> result = parse(command);
-
-    assertTrue(
-        result.getReader().canRead() || !result.getExceptions().isEmpty(),
-        "Accepted: " + command);
+    assertThrows(CommandSyntaxException.class, parse(command)::unpack, "Accepted: " + command);
   }
 
   @Test

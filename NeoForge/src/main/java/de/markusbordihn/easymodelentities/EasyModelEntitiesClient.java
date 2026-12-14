@@ -19,13 +19,19 @@
 
 package de.markusbordihn.easymodelentities;
 
-import de.markusbordihn.easymodelentities.client.render.EasyModelHostBlockEntityRenderer;
-import de.markusbordihn.easymodelentities.client.render.EasyModelHostEntityRenderer;
+import com.mojang.serialization.MapCodec;
+import de.markusbordihn.easymodelentities.client.render.EasyModelHostRendererProviders;
 import de.markusbordihn.easymodelentities.client.render.EasyModelShoulderLayer;
 import de.markusbordihn.easymodelentities.client.render.EasyModelSpawnItemSpecialRendererUnbaked;
+import de.markusbordihn.easymodelentities.registry.ModelBlockEntityTypeIds;
+import de.markusbordihn.easymodelentities.registry.ModelEntityTypeIds;
 import de.markusbordihn.easymodelentities.renderprofile.ModelRenderProfileReloadListener;
+import net.minecraft.client.core.registries.ClientRegistries;
 import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.player.AvatarRenderer;
+import net.minecraft.client.renderer.special.SpecialModelRenderer;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.PlayerModelType;
 import net.neoforged.api.distmarker.Dist;
@@ -33,8 +39,8 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.client.event.AddClientReloadListenersEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
-import net.neoforged.neoforge.client.event.RegisterSpecialModelRendererEvent;
 import net.neoforged.neoforge.client.resources.VanillaClientListeners;
+import net.neoforged.neoforge.registries.DeferredRegister;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -43,11 +49,33 @@ public class EasyModelEntitiesClient {
 
   private static final Logger log = LogManager.getLogger(Constants.LOG_NAME);
 
+  private static final DeferredRegister<EntityRendererProvider<?>> ENTITY_RENDERERS =
+      DeferredRegister.create(ClientRegistries.ENTITY_RENDERER, Constants.MOD_ID);
+  private static final DeferredRegister<BlockEntityRendererProvider<?, ?>>
+      BLOCK_ENTITY_RENDERERS =
+          DeferredRegister.create(ClientRegistries.BLOCK_ENTITY_RENDERER, Constants.MOD_ID);
+  private static final DeferredRegister<MapCodec<? extends SpecialModelRenderer.Unbaked<?>>>
+      SPECIAL_MODEL_RENDERERS =
+          DeferredRegister.create(ClientRegistries.SPECIAL_MODEL_RENDERER_TYPE, Constants.MOD_ID);
+
   public EasyModelEntitiesClient(IEventBus modEventBus) {
     log.info("Initializing {} (NeoForge Client) ...", Constants.MOD_NAME);
-    modEventBus.addListener(this::registerEntityRenderers);
+    for (Identifier entityTypeId : ModelEntityTypeIds.SUPPORTED_HOST_ENTITY_TYPES) {
+      ENTITY_RENDERERS.register(
+          entityTypeId.getPath(), () -> EasyModelHostRendererProviders.entityRenderer(entityTypeId));
+    }
+    for (Identifier blockEntityTypeId : ModelBlockEntityTypeIds.SUPPORTED_HOST_BLOCK_ENTITY_TYPES) {
+      BLOCK_ENTITY_RENDERERS.register(
+          blockEntityTypeId.getPath(),
+          () -> EasyModelHostRendererProviders.blockEntityRenderer(blockEntityTypeId));
+    }
+    SPECIAL_MODEL_RENDERERS.register(
+        EasyModelSpawnItemSpecialRendererUnbaked.ID.getPath(),
+        () -> EasyModelSpawnItemSpecialRendererUnbaked.MAP_CODEC);
+    ENTITY_RENDERERS.register(modEventBus);
+    BLOCK_ENTITY_RENDERERS.register(modEventBus);
+    SPECIAL_MODEL_RENDERERS.register(modEventBus);
     modEventBus.addListener(this::registerClientReloadListeners);
-    modEventBus.addListener(this::registerSpecialModelRenderer);
     modEventBus.addListener(this::addLayers);
   }
 
@@ -60,41 +88,10 @@ public class EasyModelEntitiesClient {
     }
   }
 
-  private void registerEntityRenderers(EntityRenderersEvent.RegisterRenderers event) {
-    event.registerEntityRenderer(
-        NeoForgeEasyModelEntityTypes.INSTANCE.groundEntityType(), EasyModelHostEntityRenderer::new);
-    event.registerEntityRenderer(
-        NeoForgeEasyModelEntityTypes.INSTANCE.staticEntityType(), EasyModelHostEntityRenderer::new);
-    event.registerEntityRenderer(
-        NeoForgeEasyModelEntityTypes.INSTANCE.aquaticEntityType(),
-        EasyModelHostEntityRenderer::new);
-    event.registerEntityRenderer(
-        NeoForgeEasyModelEntityTypes.INSTANCE.amphibiousEntityType(),
-        EasyModelHostEntityRenderer::new);
-    event.registerBlockEntityRenderer(
-        NeoForgeEasyModelBlockEntityTypes.INSTANCE.staticBlockEntityType(),
-        EasyModelHostBlockEntityRenderer::new);
-    event.registerBlockEntityRenderer(
-        NeoForgeEasyModelBlockEntityTypes.INSTANCE.tickingBlockEntityType(),
-        EasyModelHostBlockEntityRenderer::new);
-    event.registerBlockEntityRenderer(
-        NeoForgeEasyModelBlockEntityTypes.INSTANCE.animatedBlockEntityType(),
-        EasyModelHostBlockEntityRenderer::new);
-    event.registerBlockEntityRenderer(
-        NeoForgeEasyModelBlockEntityTypes.INSTANCE.animatedRandomlyBlockEntityType(),
-        EasyModelHostBlockEntityRenderer::new);
-  }
-
   private void registerClientReloadListeners(AddClientReloadListenersEvent event) {
     Identifier listenerId =
         Identifier.fromNamespaceAndPath(Constants.MOD_ID, "render_profile_reload_listener");
     event.addListener(listenerId, new ModelRenderProfileReloadListener());
     event.addDependency(VanillaClientListeners.LAST, listenerId);
-  }
-
-  private void registerSpecialModelRenderer(RegisterSpecialModelRendererEvent event) {
-    event.register(
-        EasyModelSpawnItemSpecialRendererUnbaked.ID,
-        EasyModelSpawnItemSpecialRendererUnbaked.MAP_CODEC);
   }
 }

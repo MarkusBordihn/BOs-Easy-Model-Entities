@@ -19,6 +19,7 @@
 
 package de.markusbordihn.easymodelentities.command;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -60,12 +61,18 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import net.minecraft.ChatFormatting;
 import net.minecraft.SharedConstants;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.TextColor;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.Bootstrap;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class EasyModelEntitiesCommandTest {
@@ -222,6 +229,12 @@ class EasyModelEntitiesCommandTest {
   }
 
   @Test
+  @DisplayName("The whole command tree passes the server command setup")
+  void commandTreePassesServerCommandSetup() {
+    assertDoesNotThrow(() -> new Commands(EasyModelEntitiesCommand::register));
+  }
+
+  @Test
   void listProfilesReportsEmptyState() {
     assertEquals(
         List.of("No Easy Model Entities profiles loaded."),
@@ -242,6 +255,26 @@ class EasyModelEntitiesCommandTest {
             "example:broken invalid: INVALID_DIMENSIONS",
             "example:zeta active"),
         EasyModelEntitiesCommand.listProfileLines());
+  }
+
+  @Test
+  @DisplayName("Listed profile IDs copy on click, active is green and invalid is red")
+  void listProfilesMakesIdsCopyableAndColorsTheStatus() {
+    EasyModelServices.setProfileService(
+        profileService(activeProfile(ACTIVE_PROFILE_ID), invalidProfile(INVALID_PROFILE_ID)));
+
+    List<Component> lines = EasyModelEntitiesCommand.listProfileComponents();
+
+    Component activeId = lines.get(0).getSiblings().get(0);
+    assertEquals(
+        new ClickEvent.CopyToClipboard(ACTIVE_PROFILE_ID.toString()),
+        activeId.getStyle().getClickEvent());
+    assertEquals(
+        TextColor.fromLegacyFormat(ChatFormatting.GREEN),
+        lines.get(0).getSiblings().get(2).getStyle().getColor());
+    assertEquals(
+        TextColor.fromLegacyFormat(ChatFormatting.RED),
+        lines.get(1).getSiblings().get(2).getStyle().getColor());
   }
 
   @Test

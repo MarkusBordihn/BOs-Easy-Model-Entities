@@ -132,7 +132,10 @@ public final class EasyModelHostPersistence {
   }
 
   public static Vec3 readShoulderOffset(ValueInput valueInput) {
-    return valueInput.read(SHOULDER_OFFSET_TAG, Vec3.CODEC).orElse(Vec3.ZERO);
+    return valueInput
+        .read(SHOULDER_OFFSET_TAG, Vec3.CODEC)
+        .filter(EasyModelDisplaySettings::isValidShoulderOffset)
+        .orElse(Vec3.ZERO);
   }
 
   private static float readOpacity(ValueInput valueInput) {

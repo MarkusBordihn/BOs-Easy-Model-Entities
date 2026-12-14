@@ -19,19 +19,20 @@
 
 package de.markusbordihn.easymodelentities;
 
-import de.markusbordihn.easymodelentities.client.render.EasyModelHostBlockEntityRenderer;
-import de.markusbordihn.easymodelentities.client.render.EasyModelHostEntityRenderer;
+import de.markusbordihn.easymodelentities.client.render.EasyModelHostRendererProviders;
 import de.markusbordihn.easymodelentities.client.render.EasyModelShoulderLayer;
 import de.markusbordihn.easymodelentities.client.render.EasyModelSpawnItemSpecialRendererUnbaked;
 import de.markusbordihn.easymodelentities.network.EasyModelAnimationNetworkHandler;
 import de.markusbordihn.easymodelentities.network.EasyModelShoulderNetworkHandler;
+import de.markusbordihn.easymodelentities.registry.ModelBlockEntityTypeIds;
+import de.markusbordihn.easymodelentities.registry.ModelEntityTypeIds;
 import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry;
-import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.LivingEntityRenderLayerRegistrationCallback;
 import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
+import net.minecraft.client.core.registries.BuiltInClientRegistries;
 import net.minecraft.client.renderer.entity.player.AvatarRenderer;
-import net.minecraft.client.renderer.special.SpecialModelRenderers;
+import net.minecraft.core.Registry;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackType;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -45,27 +46,20 @@ public class EasyModelEntitiesClient implements ClientModInitializer {
     log.info("Initializing {} (Fabric Client) ...", Constants.MOD_NAME);
     EasyModelAnimationNetworkHandler.registerClient();
     EasyModelShoulderNetworkHandler.registerClient();
-    EntityRendererRegistry.register(
-        EasyModelEntityTypes.INSTANCE.groundEntityType(), EasyModelHostEntityRenderer::new);
-    EntityRendererRegistry.register(
-        EasyModelEntityTypes.INSTANCE.staticEntityType(), EasyModelHostEntityRenderer::new);
-    EntityRendererRegistry.register(
-        EasyModelEntityTypes.INSTANCE.aquaticEntityType(), EasyModelHostEntityRenderer::new);
-    EntityRendererRegistry.register(
-        EasyModelEntityTypes.INSTANCE.amphibiousEntityType(), EasyModelHostEntityRenderer::new);
-    BlockEntityRendererRegistry.register(
-        EasyModelBlockEntityTypes.INSTANCE.staticBlockEntityType(),
-        EasyModelHostBlockEntityRenderer::new);
-    BlockEntityRendererRegistry.register(
-        EasyModelBlockEntityTypes.INSTANCE.tickingBlockEntityType(),
-        EasyModelHostBlockEntityRenderer::new);
-    BlockEntityRendererRegistry.register(
-        EasyModelBlockEntityTypes.INSTANCE.animatedBlockEntityType(),
-        EasyModelHostBlockEntityRenderer::new);
-    BlockEntityRendererRegistry.register(
-        EasyModelBlockEntityTypes.INSTANCE.animatedRandomlyBlockEntityType(),
-        EasyModelHostBlockEntityRenderer::new);
-    SpecialModelRenderers.ID_MAPPER.put(
+    for (Identifier entityTypeId : ModelEntityTypeIds.SUPPORTED_HOST_ENTITY_TYPES) {
+      Registry.register(
+          BuiltInClientRegistries.ENTITY_RENDERER,
+          entityTypeId,
+          EasyModelHostRendererProviders.entityRenderer(entityTypeId));
+    }
+    for (Identifier blockEntityTypeId : ModelBlockEntityTypeIds.SUPPORTED_HOST_BLOCK_ENTITY_TYPES) {
+      Registry.register(
+          BuiltInClientRegistries.BLOCK_ENTITY_RENDERER,
+          blockEntityTypeId,
+          EasyModelHostRendererProviders.blockEntityRenderer(blockEntityTypeId));
+    }
+    Registry.register(
+        BuiltInClientRegistries.SPECIAL_MODEL_RENDERER_TYPE,
         EasyModelSpawnItemSpecialRendererUnbaked.ID,
         EasyModelSpawnItemSpecialRendererUnbaked.MAP_CODEC);
     ResourceManagerHelper.get(PackType.CLIENT_RESOURCES)

@@ -23,14 +23,12 @@ import de.markusbordihn.clientruntimeinterfacetoolkit.testrunner.GameClientBuild
 import de.markusbordihn.clientruntimeinterfacetoolkit.testrunner.GameClientExtension;
 import de.markusbordihn.clientruntimeinterfacetoolkit.testrunner.Until;
 import de.markusbordihn.clientruntimeinterfacetoolkit.testrunner.data.CompareOptions;
-import de.markusbordihn.clientruntimeinterfacetoolkit.testrunner.data.Parameters;
 import de.markusbordihn.clientruntimeinterfacetoolkit.testrunner.data.TestArea;
 import de.markusbordihn.clientruntimeinterfacetoolkit.testrunner.data.api.CaptureComparison;
 import de.markusbordihn.clientruntimeinterfacetoolkit.testrunner.data.api.CaptureCrop;
 import java.time.Duration;
 import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
 abstract class ClientTestBase {
@@ -51,9 +49,9 @@ abstract class ClientTestBase {
   static final long RENDER_TICKS = 20;
   static final long CLIP_HOLD_TICKS = 30;
   static final long UNCHANGED_PIXELS = 150;
+  static final long MIDNIGHT_DAY_TIME = 18000;
 
   private static final String SUITE_NAME = "Easy Model Entities";
-  private static final String WORLD_NAME = "EasyModelEntities Client Test";
   private static final TestArea VIEWING_PLATFORM =
       TestArea.between(-4, PLATFORM_Y, -1, 5, PLATFORM_Y, 8);
   private static final float VIEW_PITCH = 20.0f;
@@ -81,8 +79,8 @@ abstract class ClientTestBase {
         .withSuiteName(SUITE_NAME)
         .withWindowSize(1280, 720)
         .withGuiScale(2)
-        .withAllowedCommands("easy_model_entities", "kill", "damage", "time", "tp")
-        .withWorld(Parameters.of("name", WORLD_NAME))
+        .withAllowedCommands("easy_model_entities", "kill", "damage", "tp", "data")
+        .withWorld()
         .withLayoutChecksOnScreenshot();
   }
 
@@ -145,14 +143,8 @@ abstract class ClientTestBase {
         .comparison();
   }
 
-  @BeforeEach
-  void hideChatAndToasts() {
-    client.renderSettings(Parameters.of().with("chat", false).with("toasts", false));
-  }
-
   @AfterEach
   void removeModels() {
     moveModelsBelowWorld();
-    client.runCommand("time set day");
   }
 }

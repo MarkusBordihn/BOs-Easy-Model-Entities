@@ -1,0 +1,11 @@
+{
+  "schema_version": "0.2.0",
+  "model_type": "entity",
+  "preset_type": "quadruped_wandering",
+  "version": "demo-acorn-trotter-v1",
+  "dimensions": {
+    "width": 0.5,
+    "height": 0.7,
+    "eye_height": 0.3
+  }
+}

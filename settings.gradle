@@ -20,5 +20,5 @@ pluginManagement {
   }
 }
 
-rootProject.name = 'Easy Model Entities 26.3'
+rootProject.name = 'Easy Model Entities 26.4'
 include("Common", "Fabric", "Forge", "NeoForge")

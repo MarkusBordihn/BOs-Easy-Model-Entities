@@ -36,6 +36,7 @@ import de.markusbordihn.easymodelentities.blockentity.EasyModelHostBlockEntity;
 import de.markusbordihn.easymodelentities.data.diagnostics.ModelResourceRejection;
 import de.markusbordihn.easymodelentities.data.profile.EasyModelEntityProfile;
 import de.markusbordihn.easymodelentities.data.profile.ModelBodyType;
+import de.markusbordihn.easymodelentities.entity.EasyModelAmphibiousEntity;
 import de.markusbordihn.easymodelentities.entity.EasyModelGroundEntity;
 import de.markusbordihn.easymodelentities.entity.EasyModelHostEntity;
 import de.markusbordihn.easymodelentities.entity.EasyModelStaticEntity;
@@ -67,6 +68,7 @@ import net.minecraft.server.level.ClientInformation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.LevelBasedPermissionSet;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
@@ -107,6 +109,8 @@ public final class HostEntityGameTestCases {
       ModelResourcePaths.identifier(TEST_NAMESPACE, "textures/block/shrine_glow.png");
   private static final Identifier ATTRIBUTES_PROFILE_ID =
       ModelResourcePaths.identifier(TEST_NAMESPACE, "attributes");
+  private static final Identifier AMPHIBIOUS_PROFILE_ID =
+      ModelResourcePaths.identifier(TEST_NAMESPACE, "amphibious");
 
   private HostEntityGameTestCases() {}
 
@@ -814,12 +818,49 @@ public final class HostEntityGameTestCases {
     if (hostEntity.getMaxHealth() != 30.0f
         || hostEntity.getHealth() != 30.0f
         || hostEntity.getAttributeValue(Attributes.FOLLOW_RANGE) != 32.0
-        || hostEntity.getAttributeValue(Attributes.MOVEMENT_SPEED) != 0.25) {
+        || hostEntity.getAttributeValue(Attributes.MOVEMENT_SPEED) != 0.25
+        || hostEntity.getAttributeValue(Attributes.STEP_HEIGHT) != 1.25
+        || !hostEntity.isInvulnerable()
+        || !hostEntity.isSilent()) {
       helper.fail("Profile attributes were not applied to the host entity.");
       return;
     }
 
     helper.succeed();
+  }
+
+  public static void amphibiousEntityBreathesUnderwater(GameTestHelper helper) {
+    installProfiles();
+    BlockPos waterPos = new BlockPos(1, 1, 1);
+    helper.setBlock(waterPos.below(), Blocks.STONE);
+    helper.setBlock(waterPos, Blocks.WATER);
+    helper.setBlock(waterPos.above(), Blocks.WATER);
+    Optional<Entity> entity =
+        EasyModelServices.entityFactory()
+            .createEntity(
+                helper.getLevel(),
+                AMPHIBIOUS_PROFILE_ID,
+                helper.absoluteVec(Vec3.atBottomCenterOf(waterPos)));
+    if (entity.isEmpty() || !(entity.get() instanceof EasyModelAmphibiousEntity amphibiousEntity)) {
+      helper.fail("Amphibious profile did not create an EasyModelAmphibiousEntity.");
+      return;
+    }
+
+    helper.getLevel().addFreshEntity(amphibiousEntity);
+    helper.runAfterDelay(
+        10,
+        () -> {
+          boolean submerged = amphibiousEntity.isEyeInFluid(FluidTags.WATER);
+          int airSupply = amphibiousEntity.getAirSupply();
+          amphibiousEntity.discard();
+          GameTestHelpers.assertTrue(
+              helper,
+              "The submerged amphibious entity lost air: "
+                  + airSupply
+                  + " of "
+                  + amphibiousEntity.getMaxAirSupply(),
+              submerged && airSupply == amphibiousEntity.getMaxAirSupply());
+        });
   }
 
   public static void blockEntityCanBePlacedAndInitialized(GameTestHelper helper) {
@@ -999,6 +1040,8 @@ public final class HostEntityGameTestCases {
         parse(BLOCK_PROFILE_ID, blockEntityProfileJson()),
         ATTRIBUTES_PROFILE_ID,
         parse(ATTRIBUTES_PROFILE_ID, attributesProfileJson()),
+        AMPHIBIOUS_PROFILE_ID,
+        parse(AMPHIBIOUS_PROFILE_ID, amphibiousProfileJson()),
         INVALID_PROFILE_ID,
         parse(INVALID_PROFILE_ID, invalidProfileJson()));
   }
@@ -1062,12 +1105,31 @@ public final class HostEntityGameTestCases {
           },
           "movement": {
             "speed": 0.25,
-            "step_height": 0.6,
+            "step_height": 1.25,
             "gravity": true
+          },
+          "behavior": {
+            "invulnerable": true,
+            "silent": true
           },
           "attributes": {
             "max_health": 30.0,
             "follow_range": 32.0
+          }
+        }
+        """;
+  }
+
+  private static String amphibiousProfileJson() {
+    return """
+        {
+          "model_type": "entity",
+          "preset_type": "amphibious_still",
+          "version": "amphibious-v1",
+          "dimensions": {
+            "width": 0.6,
+            "height": 0.6,
+            "eye_height": 0.4
           }
         }
         """;

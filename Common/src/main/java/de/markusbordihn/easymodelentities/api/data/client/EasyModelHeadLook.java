@@ -32,8 +32,8 @@ public record EasyModelHeadLook(float yaw, float pitch) {
     if (!Float.isFinite(yaw) || !Float.isFinite(pitch)) {
       throw new IllegalArgumentException("Head look angles must be finite.");
     }
-    yaw = Mth.clamp(Mth.wrapDegrees(yaw), -MAX_YAW, MAX_YAW);
-    pitch = Mth.clamp(pitch, -MAX_PITCH, MAX_PITCH);
+    yaw = Math.clamp(Mth.wrapDegrees(yaw), -MAX_YAW, MAX_YAW);
+    pitch = Math.clamp(pitch, -MAX_PITCH, MAX_PITCH);
   }
 
   public static EasyModelHeadLook of(float yaw, float pitch) {

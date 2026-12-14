@@ -25,17 +25,17 @@ import static de.markusbordihn.easymodelentities.command.EasyModelCommandTargets
 import static de.markusbordihn.easymodelentities.command.EasyModelCommandTargets.sendEntityResult;
 import static de.markusbordihn.easymodelentities.command.EasyModelCommandTargets.sendNoTargets;
 
-import com.mojang.brigadier.arguments.DoubleArgumentType;
 import com.mojang.brigadier.builder.ArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import de.markusbordihn.easymodelentities.api.EasyModelEntitiesApi;
 import de.markusbordihn.easymodelentities.api.data.EasyModelDisplaySettings;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.DoubleArgument;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.permissions.Permissions;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
@@ -51,7 +51,7 @@ public final class EasyModelShoulderCommand {
 
   static ArgumentBuilder<CommandSourceStack, ?> register() {
     return Commands.literal("shoulder")
-        .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
+        .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
         .then(
             Commands.literal("sit")
                 .then(
@@ -97,7 +97,7 @@ public final class EasyModelShoulderCommand {
   private static ArgumentBuilder<CommandSourceStack, ?> offsetArgument(String name) {
     return Commands.argument(
         name,
-        DoubleArgumentType.doubleArg(
+        DoubleArgument.doubleArg(
             -EasyModelDisplaySettings.MAX_SHOULDER_OFFSET,
             EasyModelDisplaySettings.MAX_SHOULDER_OFFSET));
   }
@@ -117,9 +117,9 @@ public final class EasyModelShoulderCommand {
       throws CommandSyntaxException {
     Vec3 shoulderOffset =
         new Vec3(
-            DoubleArgumentType.getDouble(context, X_ARGUMENT),
-            DoubleArgumentType.getDouble(context, Y_ARGUMENT),
-            DoubleArgumentType.getDouble(context, Z_ARGUMENT));
+            DoubleArgument.getDouble(context, X_ARGUMENT),
+            DoubleArgument.getDouble(context, Y_ARGUMENT),
+            DoubleArgument.getDouble(context, Z_ARGUMENT));
     int updated = 0;
     for (Entity entity : EntityArgument.getEntities(context, TARGETS_ARGUMENT)) {
       if (EasyModelEntitiesApi.setShoulderOffset(entity, shoulderOffset)) {

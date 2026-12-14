@@ -26,7 +26,6 @@ import static de.markusbordihn.easymodelentities.command.EasyModelCommandTargets
 import static de.markusbordihn.easymodelentities.command.EasyModelCommandTargets.updateMutables;
 
 import com.mojang.brigadier.Command;
-import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.ArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -38,12 +37,13 @@ import de.markusbordihn.easymodelentities.api.data.EasyModelTextureSlot;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.IdentifierArgument;
+import net.minecraft.commands.arguments.StringArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
-import net.minecraft.server.permissions.Permissions;
 
 final class EasyModelTextureCommand {
 
@@ -54,7 +54,7 @@ final class EasyModelTextureCommand {
 
   static ArgumentBuilder<CommandSourceStack, ?> register() {
     return Commands.literal("texture")
-        .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
+        .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
         .then(setCommand())
         .then(blendCommand())
         .then(clearCommand())
@@ -93,7 +93,7 @@ final class EasyModelTextureCommand {
   private static ArgumentBuilder<CommandSourceStack, ?> setNamedSlot(boolean blockTarget) {
     return Commands.literal(SLOT_ARGUMENT)
         .then(
-            Commands.argument(SLOT_ARGUMENT, StringArgumentType.string())
+            Commands.argument(SLOT_ARGUMENT, StringArgument.string())
                 .then(
                     withBlendLiterals(
                         Commands.argument(TEXTURE_ARGUMENT, IdentifierArgument.id())
@@ -102,14 +102,14 @@ final class EasyModelTextureCommand {
                                     set(
                                         context,
                                         blockTarget,
-                                        StringArgumentType.getString(context, SLOT_ARGUMENT),
+                                        StringArgument.getString(context, SLOT_ARGUMENT),
                                         null)),
                         blend ->
                             context ->
                                 set(
                                     context,
                                     blockTarget,
-                                    StringArgumentType.getString(context, SLOT_ARGUMENT),
+                                    StringArgument.getString(context, SLOT_ARGUMENT),
                                     blend))));
   }
 
@@ -132,13 +132,13 @@ final class EasyModelTextureCommand {
     return Commands.literal(SLOT_ARGUMENT)
         .then(
             withBlendLiterals(
-                Commands.argument(SLOT_ARGUMENT, StringArgumentType.string()),
+                Commands.argument(SLOT_ARGUMENT, StringArgument.string()),
                 blend ->
                     context ->
                         setBlend(
                             context,
                             blockTarget,
-                            StringArgumentType.getString(context, SLOT_ARGUMENT),
+                            StringArgument.getString(context, SLOT_ARGUMENT),
                             blend)));
   }
 
@@ -161,13 +161,13 @@ final class EasyModelTextureCommand {
   private static ArgumentBuilder<CommandSourceStack, ?> clearNamedSlot(boolean blockTarget) {
     return Commands.literal(SLOT_ARGUMENT)
         .then(
-            Commands.argument(SLOT_ARGUMENT, StringArgumentType.string())
+            Commands.argument(SLOT_ARGUMENT, StringArgument.string())
                 .executes(
                     context ->
                         clear(
                             context,
                             blockTarget,
-                            StringArgumentType.getString(context, SLOT_ARGUMENT))));
+                            StringArgument.getString(context, SLOT_ARGUMENT))));
   }
 
   private static ArgumentBuilder<CommandSourceStack, ?> getCommand() {
