@@ -1,4 +1,4 @@
-# Changelog for Easy Model Entities 26.4
+# Changelog for Easy Model Entities 26.4.1
 
 ## Note
 
@@ -20,7 +20,7 @@ the [GitHub History][history] instead.
 - Changed `step` keyframes to hold their own value until the next keyframe, as in Blockbench.
 - Changed static entities to play their automatic clips like `idle` and `hurt` on their own.
 - Changed the example models to CC BY 4.0: free to use and change, with credit when unchanged.
-- Added support for Minecraft 26.4.
+- Added support for Minecraft 26.4.1.
 - Added `give` to hand out the spawn item of a profile, up to 64 at once.
 - Added `scale` keyframes and keyframes with separate pre and post values, as in Blockbench.
 - Added a warning for `bezier` keyframes, which still play as linear.
@@ -224,4 +224,4 @@ the [GitHub History][history] instead.
 
 - Initial release for Minecraft 1.20.1.
 
-[history]: https://github.com/MarkusBordihn/BOs-Easy-Model-Entities/commits/26.4
+[history]: https://github.com/MarkusBordihn/BOs-Easy-Model-Entities/commits/26.4.1
