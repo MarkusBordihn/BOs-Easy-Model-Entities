@@ -20,9 +20,22 @@
 package de.markusbordihn.easymodelentities.client.render;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.markusbordihn.easymodelentities.data.model.Vec3f;
+import de.markusbordihn.easymodelentities.data.model.bake.BakedModel;
+import de.markusbordihn.easymodelentities.data.model.bake.ModelBounds;
+import de.markusbordihn.easymodelentities.data.profile.ModelBodyType;
+import de.markusbordihn.easymodelentities.data.render.EasyModelRenderState;
+import de.markusbordihn.easymodelentities.data.renderprofile.ModelAnimationMode;
+import de.markusbordihn.easymodelentities.data.renderprofile.ModelAnimationSettings;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.AABB;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class EasyModelCullingBoundsTest {
@@ -35,6 +48,56 @@ class EasyModelCullingBoundsTest {
     assertEquals(maxX, bounds.maxX, 1.0e-6);
     assertEquals(maxY, bounds.maxY, 1.0e-6);
     assertEquals(maxZ, bounds.maxZ, 1.0e-6);
+  }
+
+  private static EasyModelRenderState blockModel(float height, ModelBodyType bodyType) {
+    BakedModel bakedModel =
+        new BakedModel(
+            new ResourceLocation("example", "block_model"),
+            16,
+            16,
+            List.of(),
+            Map.of(),
+            false,
+            new ModelBounds(
+                new Vec3f(-0.5f, 1.5f - height, -0.5f), new Vec3f(0.5f, 1.5f, 0.5f)));
+    return new EasyModelRenderState(
+        bakedModel,
+        new ResourceLocation("example", "textures/entity/block_model.png"),
+        1.0f,
+        0.0f,
+        bodyType,
+        new ModelAnimationSettings(ModelAnimationMode.AUTOMATIC, 1.0f, 1.0f),
+        false,
+        false,
+        List.of());
+  }
+
+  @Test
+  @DisplayName("Only an unanimated block model inside its section skips the off screen list")
+  void detectsModelsLeavingTheirSection() {
+    EasyModelRenderState fullBlock = blockModel(1.0f, ModelBodyType.STATIC);
+    EasyModelRenderState twoBlocksHigh = blockModel(2.0f, ModelBodyType.STATIC);
+    EasyModelRenderState movingBlock = blockModel(1.0f, ModelBodyType.CUBOID);
+
+    assertTrue(EasyModelCullingBounds.staysInsideSection(new BlockPos(0, 15, 15), fullBlock));
+    assertTrue(EasyModelCullingBounds.staysInsideSection(new BlockPos(-1, -1, -16), fullBlock));
+    assertTrue(EasyModelCullingBounds.staysInsideSection(new BlockPos(0, 14, 0), twoBlocksHigh));
+    assertFalse(EasyModelCullingBounds.staysInsideSection(new BlockPos(0, 15, 0), twoBlocksHigh));
+    assertFalse(EasyModelCullingBounds.staysInsideSection(new BlockPos(8, 8, 8), movingBlock));
+  }
+
+  @Test
+  @DisplayName("The box of a block model covers its full height and leaves room for moving parts")
+  void coversTheWholeBlockModel() {
+    BlockPos blockPos = new BlockPos(10, 20, -30);
+    AABB still =
+        EasyModelCullingBounds.blockEntityBounds(blockPos, blockModel(2.0f, ModelBodyType.STATIC));
+    AABB moving =
+        EasyModelCullingBounds.blockEntityBounds(blockPos, blockModel(2.0f, ModelBodyType.CUBOID));
+
+    assertBounds(still, 10.0, 20.0, -30.0, 11.0, 22.0, -29.0);
+    assertBounds(moving, 8.0, 18.0, -32.0, 13.0, 24.0, -27.0);
   }
 
   @Test

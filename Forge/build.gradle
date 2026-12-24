@@ -74,6 +74,7 @@ dependencies {
   minecraft "net.minecraftforge:forge:${project.minecraft_version}-${project.forge_version}"
 
   implementation project(":Common")
+  compileOnly "mezz.jei:jei-${project.minecraft_version}-common-api:${project.jei_version}"
 }
 
 tasks.named('compileJava', JavaCompile).configure {

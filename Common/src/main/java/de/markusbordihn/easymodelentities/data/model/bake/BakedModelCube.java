@@ -31,7 +31,8 @@ public record BakedModelCube(
     Vec3f dimensions,
     boolean mirror,
     int textureIndex,
-    CubeFaceVisibility faceVisibility) {
+    CubeFaceVisibility faceVisibility,
+    BakedCubeFaces faces) {
 
   public BakedModelCube {
     Objects.requireNonNull(faceUvs, "faceUvs");
@@ -43,6 +44,18 @@ public record BakedModelCube(
       faceUvs = faceUvs.mirrorU();
       mirror = false;
     }
+    faces = BakedCubeFaces.of(position, dimensions, faceUvs, faceVisibility);
+  }
+
+  public BakedModelCube(
+      int[] uvOffset,
+      ModelCubeFaceUvs faceUvs,
+      Vec3f position,
+      Vec3f dimensions,
+      boolean mirror,
+      int textureIndex,
+      CubeFaceVisibility faceVisibility) {
+    this(uvOffset, faceUvs, position, dimensions, mirror, textureIndex, faceVisibility, null);
   }
 
   public BakedModelCube(

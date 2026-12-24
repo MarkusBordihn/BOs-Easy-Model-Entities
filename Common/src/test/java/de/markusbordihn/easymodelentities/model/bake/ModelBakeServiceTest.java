@@ -22,6 +22,7 @@ package de.markusbordihn.easymodelentities.model.bake;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -36,10 +37,12 @@ import de.markusbordihn.easymodelentities.data.model.decoder.DecodedModelCube;
 import de.markusbordihn.easymodelentities.data.model.decoder.DecodedModelPart;
 import de.markusbordihn.easymodelentities.data.profile.ModelBodyType;
 import de.markusbordihn.easymodelentities.data.renderprofile.EasyModelRenderProfile;
+import de.markusbordihn.easymodelentities.data.renderprofile.ModelAddOn;
 import de.markusbordihn.easymodelentities.data.renderprofile.ModelAnimationMode;
 import de.markusbordihn.easymodelentities.data.renderprofile.ModelAnimationSettings;
 import de.markusbordihn.easymodelentities.data.renderprofile.ModelRenderProfileStatus;
 import de.markusbordihn.easymodelentities.data.renderprofile.ModelRenderSettings;
+import de.markusbordihn.easymodelentities.data.renderprofile.ModelShoulderSettings;
 import de.markusbordihn.easymodelentities.model.decoder.EasyModelDecodeException;
 import de.markusbordihn.easymodelentities.model.decoder.EasyModelDecoder;
 import de.markusbordihn.easymodelentities.model.decoder.ModelDecoderRegistry;
@@ -102,6 +105,25 @@ class ModelBakeServiceTest {
         ModelRenderProfileStatus.ACTIVE,
         List.of(),
         assetFingerprint);
+  }
+
+  private static EasyModelRenderProfile renderProfileWithAddOns(List<ModelAddOn> addOns) {
+    return new EasyModelRenderProfile(
+        PROFILE_ID,
+        "1.0",
+        "1",
+        ModelBodyType.BIPED,
+        MODEL_ID,
+        TEXTURE_ID,
+        Map.of(),
+        new ModelRenderSettings(1.0f, 0.3f, 0.0f, 0.0f, Vec3f.ZERO),
+        new ModelAnimationSettings(ModelAnimationMode.AUTOMATIC, 1.0f, 1.0f),
+        ModelShoulderSettings.DEFAULT,
+        ModelRenderProfileStatus.ACTIVE,
+        List.of(),
+        "",
+        addOns,
+        Map.of());
   }
 
   private static ResourceManager resourceManager(String modelFixture, byte[] textureBytes)
@@ -216,6 +238,40 @@ class ModelBakeServiceTest {
     assertEquals(7, result.bakedModel().partCount());
     assertEquals(6, result.bakedModel().cubeCount());
     assertTrue(bakeService.getCached(MODEL_ID, "fingerprint").isPresent());
+  }
+
+  @Test
+  @DisplayName("Profiles with other add-ons get their own model, a missing add-on only warns")
+  void bakesModelWithAddOns() throws Exception {
+    ResourceLocation gearId = new ResourceLocation("example", "easy_model_entities/models/gear");
+    ResourceLocation missingId =
+        new ResourceLocation("example", "easy_model_entities/models/missing");
+    ResourceManager resourceManager = resourceManager("minimal_biped.bbmodel", png(64, 64));
+    when(resourceManager.getResource(ModelResourcePaths.modelResourceLocation(gearId)))
+        .thenReturn(Optional.of(resource(fixture("minimal_biped.bbmodel"))));
+    ModelBakeService bakeService = ModelBakeService.createDefault();
+    Map<Integer, ResourceLocation> gearTextures = Map.of(0, TEXTURE_ID);
+
+    ModelBakeResult plain =
+        bakeService.bake(renderProfile(ModelBodyType.BIPED, "1"), resourceManager);
+    ModelBakeResult withGear =
+        bakeService.bake(
+            renderProfileWithAddOns(List.of(new ModelAddOn(gearId, gearTextures))),
+            resourceManager);
+    ModelBakeResult withMissing =
+        bakeService.bake(
+            renderProfileWithAddOns(List.of(new ModelAddOn(missingId, gearTextures))),
+            resourceManager);
+
+    assertEquals(MODEL_ID, plain.bakedModel().modelId());
+    assertEquals(2 * plain.bakedModel().cubeCount(), withGear.bakedModel().cubeCount());
+    assertEquals(plain.bakedModel().partCount(), withGear.bakedModel().partCount());
+    assertNotEquals(MODEL_ID, withGear.bakedModel().modelId());
+    assertNotEquals(withMissing.bakedModel().modelId(), withGear.bakedModel().modelId());
+    assertTrue(withMissing.successful());
+    assertEquals(plain.bakedModel().cubeCount(), withMissing.bakedModel().cubeCount());
+    assertEquals(ModelRenderProfileStatus.ACTIVE, status(withMissing));
+    assertEquals("add_ons.0", withMissing.validationIssues().get(0).field());
   }
 
   @Test

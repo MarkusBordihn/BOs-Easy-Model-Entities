@@ -33,9 +33,11 @@ class AnimationClientTest extends ClientTestBase {
   private static final long MOVING_PIXELS = 150;
   private static final long OVERLAY_PIXELS = 500;
   private static final Duration OVERLAY_TIMEOUT = Duration.ofSeconds(3);
-  private static final long DEATH_PARTICLES_GONE_TICKS = 60;
+  private static final String LITTLE_EXPLORER_HOST_TYPE = "easy_model_entities:ground_entity";
+  private static final int CLEAR_RADIUS = 32;
   private static final long HELD_POSE_SAMPLE_TICKS = 10;
   private static final long MOTION_SAMPLE_TICKS = 5;
+  private static final int DEATH_TIME_LONG_BEFORE_DEATH_SMOKE = -600;
 
   @Test
   @DisplayName("A held clip stops on its last frame instead of looping")
@@ -59,13 +61,7 @@ class AnimationClientTest extends ClientTestBase {
     summonFrozenModel(LITTLE_EXPLORER, MODEL_X, MODEL_Y, MODEL_Z);
 
     client.runCommand(COMMAND + "animation play entity " + MODELS + " walk loop");
-    client.await(Until.ticksElapsed(WALK_CLIP_TICKS + 5));
-    String loopFrame = client.retainFrame();
-    client.await(Until.ticksElapsed(MOTION_SAMPLE_TICKS));
-
-    long changedPixels = changedPixelsSince(loopFrame);
-    client.saveScreenshot("walk_loop");
-    assertTrue(changedPixels > MOVING_PIXELS, "looping clip did not move: " + changedPixels);
+    assertLegsMove("walk_loop");
   }
 
   @Test
@@ -175,6 +171,12 @@ class AnimationClientTest extends ClientTestBase {
   void killedModelRendersWithTheDeathOverlay() {
     buildPlatform();
     summonFrozenModel(LITTLE_EXPLORER, MODEL_X, MODEL_Y, MODEL_Z);
+    client.runCommand(
+        "data merge entity "
+            + NEAREST_MODEL
+            + " {DeathTime:"
+            + DEATH_TIME_LONG_BEFORE_DEATH_SMOKE
+            + "s}");
     holdLastFrameOf("walk");
     String aliveFrame = client.retainFrame();
 
@@ -183,7 +185,7 @@ class AnimationClientTest extends ClientTestBase {
         awaitChangedPixelsSince(aliveFrame, OVERLAY_PIXELS, OVERLAY_TIMEOUT);
 
     client.saveScreenshot("death");
-    client.await(Until.ticksElapsed(DEATH_PARTICLES_GONE_TICKS));
+    client.clearEntities(LITTLE_EXPLORER_HOST_TYPE, CLEAR_RADIUS);
     assertTrue(
         comparison.ratioReached().orElse(false),
         "no death overlay, changed pixels " + comparison.changedPixels());
@@ -191,11 +193,11 @@ class AnimationClientTest extends ClientTestBase {
 
   private static void assertLegsMove(String screenshotName) {
     client.await(Until.ticksElapsed(WALK_CLIP_TICKS + 5));
-    String walkFrame = client.retainFrame();
-    client.await(Until.ticksElapsed(MOTION_SAMPLE_TICKS));
 
-    long changedPixels = changedLegPixelsSince(walkFrame);
+    CaptureComparison comparison = awaitLegMotion(MOVING_PIXELS);
     client.saveScreenshot(screenshotName);
-    assertTrue(changedPixels > MOVING_PIXELS, "legs did not walk: " + changedPixels);
+    assertTrue(
+        comparison.ratioReached().orElse(false),
+        "legs did not walk: " + comparison.changedPixels());
   }
 }

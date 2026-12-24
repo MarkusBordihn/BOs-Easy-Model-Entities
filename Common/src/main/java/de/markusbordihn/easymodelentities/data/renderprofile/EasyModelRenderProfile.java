@@ -19,6 +19,7 @@
 
 package de.markusbordihn.easymodelentities.data.renderprofile;
 
+import de.markusbordihn.easymodelentities.api.data.EasyModelTextureBlend;
 import de.markusbordihn.easymodelentities.data.model.Vec3f;
 import de.markusbordihn.easymodelentities.data.profile.ModelBodyType;
 import java.util.List;
@@ -39,7 +40,9 @@ public record EasyModelRenderProfile(
     ModelShoulderSettings shoulder,
     ModelRenderProfileStatus status,
     List<ModelRenderProfileValidationIssue> validationIssues,
-    String assetFingerprint) {
+    String assetFingerprint,
+    List<ModelAddOn> addOns,
+    Map<String, EasyModelTextureBlend> textureBlends) {
 
   public EasyModelRenderProfile {
     Objects.requireNonNull(id, "id");
@@ -55,6 +58,40 @@ public record EasyModelRenderProfile(
     textures = Map.copyOf(Objects.requireNonNull(textures, "textures"));
     validationIssues = List.copyOf(Objects.requireNonNull(validationIssues, "validationIssues"));
     assetFingerprint = assetFingerprint == null ? "" : assetFingerprint;
+    addOns = List.copyOf(Objects.requireNonNull(addOns, "addOns"));
+    textureBlends = Map.copyOf(Objects.requireNonNull(textureBlends, "textureBlends"));
+  }
+
+  public EasyModelRenderProfile(
+      ResourceLocation id,
+      String schemaVersion,
+      String version,
+      ModelBodyType bodyType,
+      ResourceLocation model,
+      ResourceLocation texture,
+      Map<Integer, ResourceLocation> textures,
+      ModelRenderSettings rendering,
+      ModelAnimationSettings animation,
+      ModelShoulderSettings shoulder,
+      ModelRenderProfileStatus status,
+      List<ModelRenderProfileValidationIssue> validationIssues,
+      String assetFingerprint) {
+    this(
+        id,
+        schemaVersion,
+        version,
+        bodyType,
+        model,
+        texture,
+        textures,
+        rendering,
+        animation,
+        shoulder,
+        status,
+        validationIssues,
+        assetFingerprint,
+        List.of(),
+        Map.of());
   }
 
   public EasyModelRenderProfile(
@@ -206,6 +243,8 @@ public record EasyModelRenderProfile(
         this.shoulder,
         ModelRenderProfileStatus.statusForIssues(validationIssues),
         validationIssues,
-        this.assetFingerprint);
+        this.assetFingerprint,
+        this.addOns,
+        this.textureBlends);
   }
 }

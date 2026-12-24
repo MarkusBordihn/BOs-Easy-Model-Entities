@@ -26,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.markusbordihn.easymodelentities.api.data.EasyModelDisplaySettings;
 import de.markusbordihn.easymodelentities.api.data.EasyModelTextureBlend;
 import de.markusbordihn.easymodelentities.api.data.EasyModelTextureSetting;
 import de.markusbordihn.easymodelentities.api.data.EasyModelTextureSlot;
@@ -68,21 +69,36 @@ class EasyModelTextureOverridesTest {
       new ResourceLocation("example", "textures/entity/echo/missing.png");
 
   private static EasyModelRenderState renderState(boolean fallbackModel, boolean fallbackTexture) {
+    return renderState(fallbackModel, fallbackTexture, Map.of());
+  }
+
+  private static EasyModelRenderState renderState(
+      boolean fallbackModel,
+      boolean fallbackTexture,
+      Map<String, EasyModelTextureBlend> textureBlends) {
+    return renderState(fallbackModel, fallbackTexture, textureBlends, 1);
+  }
+
+  private static EasyModelRenderState renderState(
+      boolean fallbackModel,
+      boolean fallbackTexture,
+      Map<String, EasyModelTextureBlend> textureBlends,
+      int screenIndex) {
     BakedModel bakedModel =
         new BakedModel(
             MODEL_ID,
             64,
             64,
             List.of(new BakedModelPart("root", Vec3f.ZERO, Vec3f.ZERO, List.of(), List.of())),
-            Map.of(0, BODY, 1, SCREEN),
+            Map.of(0, BODY, screenIndex, SCREEN),
             false,
             Map.of(),
             ModelBounds.EMPTY,
-            Map.of(EasyModelTextureSetting.DEFAULT_SLOT, 0, "screen", 1));
+            Map.of(EasyModelTextureSetting.DEFAULT_SLOT, 0, "screen", screenIndex));
     return new EasyModelRenderState(
         bakedModel,
         BODY,
-        Map.of(0, BODY, 1, SCREEN),
+        Map.of(0, BODY, screenIndex, SCREEN),
         1.0f,
         0.3f,
         0.0f,
@@ -92,7 +108,9 @@ class EasyModelTextureOverridesTest {
         new ModelAnimationSettings(ModelAnimationMode.NONE, 1.0f, 1.0f),
         fallbackModel,
         fallbackTexture,
-        List.of());
+        List.of(),
+        EasyModelDisplaySettings.DEFAULT_OPACITY,
+        textureBlends);
   }
 
   private static ResourceManager resourceManager() throws IOException {
@@ -260,6 +278,86 @@ class EasyModelTextureOverridesTest {
 
     assertEquals(EasyModelTextureBlend.TRANSLUCENT, resolved.blend(1));
     assertNull(resolved.texture(1));
+  }
+
+  @Test
+  @DisplayName("A profile blend works without an override and skips unknown slots")
+  void profileBlendNeedsNoOverride() throws IOException {
+    EasyModelRenderState glowingScreen =
+        renderState(
+            false,
+            false,
+            Map.of(
+                "screen",
+                EasyModelTextureBlend.EMISSIVE,
+                "visor",
+                EasyModelTextureBlend.TRANSLUCENT));
+
+    EasyModelResolvedTextures resolved =
+        EasyModelTextureOverrides.resolve(
+            glowingScreen, EasyModelTextureSetting.EMPTY, resourceManager());
+
+    assertEquals(
+        Map.of(1, EasyModelTextureSlot.of(EasyModelTextureBlend.EMISSIVE)), resolved.byIndex());
+  }
+
+  @Test
+  @DisplayName("A replaced texture keeps the profile blend, an own blend of the entity wins")
+  void overrideIsCombinedWithTheProfileBlend() throws IOException {
+    EasyModelRenderState glowingScreen =
+        renderState(false, false, Map.of("screen", EasyModelTextureBlend.EMISSIVE));
+
+    EasyModelResolvedTextures otherTexture =
+        EasyModelTextureOverrides.resolve(
+            glowingScreen, EasyModelTextureSetting.of("screen", SAD), resourceManager());
+    EasyModelResolvedTextures otherBlend =
+        EasyModelTextureOverrides.resolve(
+            glowingScreen,
+            EasyModelTextureSetting.EMPTY.withBlend("screen", EasyModelTextureBlend.TRANSLUCENT),
+            resourceManager());
+
+    assertEquals(SAD, otherTexture.texture(1));
+    assertEquals(EasyModelTextureBlend.EMISSIVE, otherTexture.blend(1));
+    assertEquals(EasyModelTextureBlend.TRANSLUCENT, otherBlend.blend(1));
+  }
+
+  @Test
+  @DisplayName("Two profiles with the same model do not share their blends")
+  void profileBlendIsPartOfTheCacheKey() throws IOException {
+    EasyModelTextureSetting setting = EasyModelTextureSetting.of("screen", SAD);
+
+    EasyModelResolvedTextures glowing =
+        EasyModelTextureOverrides.resolve(
+            renderState(false, false, Map.of("screen", EasyModelTextureBlend.EMISSIVE)),
+            setting,
+            resourceManager());
+    EasyModelResolvedTextures plain =
+        EasyModelTextureOverrides.resolve(renderState(false, false), setting, resourceManager());
+
+    assertEquals(EasyModelTextureBlend.EMISSIVE, glowing.blend(1));
+    assertEquals(EasyModelTextureBlend.CUTOUT, plain.blend(1));
+  }
+
+  @Test
+  @DisplayName("Two profiles with the same model but other textures do not share their slots")
+  void texturesArePartOfTheCacheKey() throws IOException {
+    Map<String, EasyModelTextureBlend> glowingScreen =
+        Map.of("screen", EasyModelTextureBlend.EMISSIVE);
+
+    EasyModelResolvedTextures screenAtOne =
+        EasyModelTextureOverrides.resolve(
+            renderState(false, false, glowingScreen, 1),
+            EasyModelTextureSetting.EMPTY,
+            resourceManager());
+    EasyModelResolvedTextures screenAtTwo =
+        EasyModelTextureOverrides.resolve(
+            renderState(false, false, glowingScreen, 2),
+            EasyModelTextureSetting.EMPTY,
+            resourceManager());
+
+    assertEquals(EasyModelTextureBlend.EMISSIVE, screenAtOne.blend(1));
+    assertEquals(EasyModelTextureBlend.EMISSIVE, screenAtTwo.blend(2));
+    assertEquals(EasyModelTextureBlend.CUTOUT, screenAtTwo.blend(1));
   }
 
   @Test

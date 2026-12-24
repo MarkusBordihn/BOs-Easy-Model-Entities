@@ -26,6 +26,7 @@ import de.markusbordihn.easymodelentities.data.model.decoder.DecodedModelCube;
 import de.markusbordihn.easymodelentities.data.model.decoder.DecodedModelPart;
 import de.markusbordihn.easymodelentities.data.model.decoder.DecodedTexture;
 import de.markusbordihn.easymodelentities.data.renderprofile.EasyModelRenderProfile;
+import de.markusbordihn.easymodelentities.data.renderprofile.ModelAddOn;
 import de.markusbordihn.easymodelentities.data.renderprofile.ModelRenderProfileStatus;
 import de.markusbordihn.easymodelentities.data.renderprofile.ModelRenderProfileValidationIssue;
 import de.markusbordihn.easymodelentities.registry.ModelResourcePaths;
@@ -35,6 +36,7 @@ import java.io.InputStream;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -74,36 +76,92 @@ public final class ModelTextureResolver {
       EasyModelRenderProfile renderProfile,
       DecodedModel decodedModel,
       ResourceManager resourceManager) {
-    Map<Integer, DecodedTexture> decodedTextures = decodedTexturesByIndex(decodedModel);
     TreeSet<Integer> usedIndices = usedTextureIndices(decodedModel);
+    usedIndices.add(0);
+    return resolve(
+        new ProfileTextures(renderProfile.textures(), renderProfile.texture(), TEXTURES_FIELD),
+        decodedModel,
+        usedIndices,
+        resourceManager);
+  }
+
+  static ResolvedTextures resolveAddOn(
+      ModelAddOn addOn,
+      DecodedModel addOnModel,
+      Set<Integer> indicesSharedWithBase,
+      String addOnField,
+      ResourceManager resourceManager) {
+    TreeSet<Integer> usedIndices = usedTextureIndices(addOnModel);
+    usedIndices.removeAll(indicesSharedWithBase);
+    return resolve(
+        new ProfileTextures(addOn.textures(), null, addOnField + "." + TEXTURES_FIELD),
+        addOnModel,
+        usedIndices,
+        resourceManager);
+  }
+
+  private static ResolvedTextures resolve(
+      ProfileTextures profileTextures,
+      DecodedModel decodedModel,
+      TreeSet<Integer> usedIndices,
+      ResourceManager resourceManager) {
+    Map<Integer, DecodedTexture> decodedTextures = decodedTexturesByIndex(decodedModel);
     Map<Integer, ResourceLocation> textures = new LinkedHashMap<>();
     List<ModelRenderProfileValidationIssue> issues = new ArrayList<>();
     for (int index : usedIndices) {
       textures.put(
           index,
           resolveTexture(
-              renderProfile,
+              profileTextures,
               decodedModel.modelId(),
               index,
               decodedTextures.get(index),
               resourceManager,
               issues));
     }
-    warnAboutUnmatchedProfileTextures(renderProfile, decodedTextures, usedIndices, issues);
+    warnAboutUnmatchedProfileTextures(profileTextures, decodedTextures, usedIndices, issues);
 
     return new ResolvedTextures(textures, slotNames(decodedTextures, usedIndices), issues);
   }
 
+  static boolean isSharedTexture(
+      ResourceLocation baseModelId,
+      DecodedTexture baseTexture,
+      ResourceLocation resolvedBaseTexture,
+      ResourceLocation addOnModelId,
+      DecodedTexture addOnTexture) {
+    String slotName = normalizeSlotName(baseTexture.name());
+    if (slotName.isEmpty() || !slotName.equals(normalizeSlotName(addOnTexture.name()))) {
+      return false;
+    }
+
+    Set<String> addOnLocations = modelTextures(addOnModelId, addOnTexture);
+    return addOnLocations.isEmpty()
+        || addOnLocations.contains(resolvedBaseTexture.toString())
+        || !Collections.disjoint(addOnLocations, modelTextures(baseModelId, baseTexture));
+  }
+
+  static boolean hasLocation(ResourceLocation modelId, DecodedTexture decodedTexture) {
+    return !modelTextures(modelId, decodedTexture).isEmpty();
+  }
+
+  static String relativePathFromAssets(ResourceLocation modelId, DecodedTexture decodedTexture) {
+    String texture = relativeModelTexture(modelId, decodedTexture);
+    return texture == null
+        ? decodedTexture.relativePath()
+        : "assets/" + texture.replaceFirst(":", "/");
+  }
+
   private static ResourceLocation resolveTexture(
-      EasyModelRenderProfile renderProfile,
+      ProfileTextures profileTextures,
       ResourceLocation modelId,
       int index,
       DecodedTexture decodedTexture,
       ResourceManager resourceManager,
       List<ModelRenderProfileValidationIssue> issues) {
-    ResourceLocation profileTexture = renderProfile.textures().get(index);
+    ResourceLocation profileTexture = profileTextures.textures().get(index);
     List<String> attemptedTextures = new ArrayList<>();
-    for (String candidate : candidateTextures(renderProfile, modelId, index, decodedTexture)) {
+    for (String candidate : candidateTextures(profileTextures, modelId, index, decodedTexture)) {
       ResourceLocation candidateTexture = ResourceLocation.tryParse(candidate);
       if (candidateTexture == null) {
         attemptedTextures.add(candidate + " (not a valid resource location)");
@@ -122,7 +180,7 @@ public final class ModelTextureResolver {
         issues.add(
             new ModelRenderProfileValidationIssue(
                 ModelRenderProfileStatus.ACTIVE,
-                textureField(index),
+                profileTextures.field(index),
                 textureLabel(index, decodedTexture)
                     + " is mapped to the missing asset "
                     + profileTexture
@@ -136,37 +194,42 @@ public final class ModelTextureResolver {
     issues.add(
         new ModelRenderProfileValidationIssue(
             ModelRenderProfileStatus.MISSING_TEXTURE,
-            textureField(index),
+            profileTextures.field(index),
             missingTextureMessage(index, decodedTexture, attemptedTextures)));
     return FALLBACK_TEXTURE;
   }
 
   private static Set<String> candidateTextures(
-      EasyModelRenderProfile renderProfile,
+      ProfileTextures profileTextures,
       ResourceLocation modelId,
       int index,
       DecodedTexture decodedTexture) {
     Set<String> candidates = new LinkedHashSet<>();
-    ResourceLocation profileTexture = renderProfile.textures().get(index);
+    ResourceLocation profileTexture = profileTextures.textures().get(index);
     if (profileTexture != null) {
       candidates.add(profileTexture.toString());
     }
-    if (index == 0) {
-      candidates.add(renderProfile.texture().toString());
+    if (index == 0 && profileTextures.defaultTexture() != null) {
+      candidates.add(profileTextures.defaultTexture().toString());
     }
-    if (decodedTexture == null) {
-      return candidates;
+    if (decodedTexture != null) {
+      candidates.addAll(modelTextures(modelId, decodedTexture));
     }
+    return candidates;
+  }
 
+  private static Set<String> modelTextures(
+      ResourceLocation modelId, DecodedTexture decodedTexture) {
+    Set<String> textures = new LinkedHashSet<>();
     String namespacedTexture = namespacedModelTexture(decodedTexture);
     if (namespacedTexture != null) {
-      candidates.add(namespacedTexture);
+      textures.add(namespacedTexture);
     }
     String relativeTexture = relativeModelTexture(modelId, decodedTexture);
     if (relativeTexture != null) {
-      candidates.add(relativeTexture);
+      textures.add(relativeTexture);
     }
-    return candidates;
+    return textures;
   }
 
   private static String namespacedModelTexture(DecodedTexture decodedTexture) {
@@ -221,12 +284,12 @@ public final class ModelTextureResolver {
   }
 
   private static void warnAboutUnmatchedProfileTextures(
-      EasyModelRenderProfile renderProfile,
+      ProfileTextures profileTextures,
       Map<Integer, DecodedTexture> decodedTextures,
       TreeSet<Integer> usedIndices,
       List<ModelRenderProfileValidationIssue> issues) {
     for (Map.Entry<Integer, ResourceLocation> profileTexture :
-        new TreeMap<>(renderProfile.textures()).entrySet()) {
+        new TreeMap<>(profileTextures.textures()).entrySet()) {
       int index = profileTexture.getKey();
       if (usedIndices.contains(index) || decodedTextures.containsKey(index)) {
         continue;
@@ -235,7 +298,7 @@ public final class ModelTextureResolver {
       issues.add(
           new ModelRenderProfileValidationIssue(
               ModelRenderProfileStatus.ACTIVE,
-              textureField(index),
+              profileTextures.field(index),
               "The render profile maps texture index "
                   + index
                   + " to "
@@ -266,10 +329,6 @@ public final class ModelTextureResolver {
     }
 
     return "Texture \"" + name + "\" (index " + index + ")";
-  }
-
-  private static String textureField(int index) {
-    return TEXTURES_FIELD + "." + index;
   }
 
   private static String withoutPngSuffix(String name) {
@@ -492,7 +551,6 @@ public final class ModelTextureResolver {
 
   private static TreeSet<Integer> usedTextureIndices(DecodedModel decodedModel) {
     TreeSet<Integer> indices = new TreeSet<>();
-    indices.add(0);
     collectTextureIndices(decodedModel.rootParts(), indices);
     return indices;
   }
@@ -504,6 +562,14 @@ public final class ModelTextureResolver {
         indices.add(cube.textureIndex());
       }
       collectTextureIndices(part.children(), indices);
+    }
+  }
+
+  private record ProfileTextures(
+      Map<Integer, ResourceLocation> textures, ResourceLocation defaultTexture, String fieldPath) {
+
+    private String field(int index) {
+      return this.fieldPath + "." + index;
     }
   }
 

@@ -19,6 +19,7 @@
 
 package de.markusbordihn.easymodelentities;
 
+import de.markusbordihn.easymodelentities.client.render.EasyModelBlockEntityWorldPass;
 import de.markusbordihn.easymodelentities.client.render.EasyModelHostBlockEntityRenderer;
 import de.markusbordihn.easymodelentities.client.render.EasyModelHostEntityRenderer;
 import de.markusbordihn.easymodelentities.client.render.EasyModelItemModelRenderer;
@@ -28,6 +29,7 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.rendering.v1.BuiltinItemRendererRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.LivingEntityFeatureRendererRegistrationCallback;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderers;
 import net.minecraft.client.renderer.entity.player.PlayerRenderer;
@@ -63,6 +65,12 @@ public class EasyModelEntitiesClient implements ClientModInitializer {
     BlockEntityRenderers.register(
         EasyModelBlockEntityTypes.INSTANCE.animatedRandomlyBlockEntityType(),
         EasyModelHostBlockEntityRenderer::new);
+    WorldRenderEvents.AFTER_ENTITIES.register(context -> EasyModelBlockEntityWorldPass.begin());
+    WorldRenderEvents.BEFORE_BLOCK_OUTLINE.register(
+        (context, hitResult) -> {
+          EasyModelBlockEntityWorldPass.end();
+          return true;
+        });
     BuiltinItemRendererRegistry.DynamicItemRenderer itemRenderer =
         (stack, mode, poseStack, bufferSource, light, overlay) ->
             EasyModelItemModelRenderer.render(stack, poseStack, bufferSource, light, overlay);

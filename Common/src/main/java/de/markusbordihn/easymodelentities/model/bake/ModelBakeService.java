@@ -29,6 +29,7 @@ import de.markusbordihn.easymodelentities.data.model.decoder.DecodedModelPart;
 import de.markusbordihn.easymodelentities.data.model.decoder.DecodedTexture;
 import de.markusbordihn.easymodelentities.data.profile.ModelBodyType;
 import de.markusbordihn.easymodelentities.data.renderprofile.EasyModelRenderProfile;
+import de.markusbordihn.easymodelentities.data.renderprofile.ModelAddOn;
 import de.markusbordihn.easymodelentities.data.renderprofile.ModelRenderProfileStatus;
 import de.markusbordihn.easymodelentities.data.renderprofile.ModelRenderProfileValidationIssue;
 import de.markusbordihn.easymodelentities.model.decoder.EasyModelDecodeException;
@@ -36,6 +37,7 @@ import de.markusbordihn.easymodelentities.model.decoder.EasyModelDecoder;
 import de.markusbordihn.easymodelentities.model.decoder.EasyModelDecoderRegistry;
 import de.markusbordihn.easymodelentities.model.decoder.ModelDecoderRegistry;
 import de.markusbordihn.easymodelentities.registry.ModelResourcePaths;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -46,6 +48,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
@@ -56,7 +59,8 @@ public final class ModelBakeService implements EasyModelBakeService {
 
   private static final Logger log =
       LogManager.getLogger(de.markusbordihn.easymodelentities.Constants.LOG_NAME);
-  private static final float GROUND_LEVEL_PIXELS = 24.0f;
+  static final float GROUND_LEVEL_PIXELS = 24.0f;
+  private static final String ADD_ONS_FIELD = "add_ons";
 
   private final EasyModelDecoderRegistry decoderRegistry;
   private final ModelCache cache = new ModelCache();
@@ -149,11 +153,12 @@ public final class ModelBakeService implements EasyModelBakeService {
   }
 
   private static boolean hasHardFailure(List<ModelRenderProfileValidationIssue> issues) {
-    return issues.stream()
-        .anyMatch(
-            issue ->
-                issue.status() != ModelRenderProfileStatus.ACTIVE
-                    && issue.status() != ModelRenderProfileStatus.MISSING_TEXTURE);
+    return issues.stream().anyMatch(ModelBakeService::isHardFailure);
+  }
+
+  static boolean isHardFailure(ModelRenderProfileValidationIssue issue) {
+    return issue.status() != ModelRenderProfileStatus.ACTIVE
+        && issue.status() != ModelRenderProfileStatus.MISSING_TEXTURE;
   }
 
   private static BakedModel bakeDecoded(
@@ -213,7 +218,7 @@ public final class ModelBakeService implements EasyModelBakeService {
     return renderSides;
   }
 
-  private static boolean needsVirtualRoot(List<DecodedModelPart> decodedRootParts) {
+  static boolean needsVirtualRoot(List<DecodedModelPart> decodedRootParts) {
     Set<String> partNames = new HashSet<>();
     collectPartNames(decodedRootParts, partNames);
     return !partNames.contains(ModelPartType.ROOT.getTagName());
@@ -392,7 +397,11 @@ public final class ModelBakeService implements EasyModelBakeService {
     ModelCacheKey cacheKey = cacheKey(renderProfile.model(), cacheDiscriminator(renderProfile));
     ModelBakeVariantKey variantKey =
         new ModelBakeVariantKey(
-            cacheKey, renderProfile.bodyType(), renderProfile.texture(), renderProfile.textures());
+            cacheKey,
+            renderProfile.bodyType(),
+            renderProfile.texture(),
+            renderProfile.textures(),
+            renderProfile.addOns());
     Optional<ModelBakeResult> cachedResult = this.cache.get(variantKey);
     if (cachedResult.isPresent()) {
       return cachedResult.get();
@@ -445,10 +454,15 @@ public final class ModelBakeService implements EasyModelBakeService {
           modelResource.decoder().decode(renderProfile.model(), modelResource.resource());
       List<ModelRenderProfileValidationIssue> issues =
           new ArrayList<>(decodedModel.validationIssues());
-      ModelTextureResolver.ResolvedTextures resolvedTextures =
-          ModelTextureResolver.resolve(renderProfile, decodedModel, resourceManager);
-      issues.addAll(resolvedTextures.issues());
-      issues.addAll(validateBodyType(renderProfile.bodyType(), decodedModel));
+      ModelWithTextures model =
+          this.withAddOns(
+              new ModelWithTextures(
+                  decodedModel,
+                  ModelTextureResolver.resolve(renderProfile, decodedModel, resourceManager)),
+              renderProfile.addOns(),
+              resourceManager);
+      issues.addAll(model.textures().issues());
+      issues.addAll(validateBodyType(renderProfile.bodyType(), model.model()));
       if (hasHardFailure(issues)) {
         return ModelBakeResult.failure(
             cacheKey, ModelFallbackFactory.createFallback(cacheKey.modelId()), issues);
@@ -458,9 +472,9 @@ public final class ModelBakeService implements EasyModelBakeService {
           cacheKey,
           bakeDecoded(
               renderProfile.bodyType(),
-              decodedModel,
-              resolvedTextures.textures(),
-              resolvedTextures.slotNames()),
+              model.model(),
+              model.textures().textures(),
+              model.textures().slotNames()),
           issues);
     } catch (EasyModelDecodeException exception) {
       return failure(
@@ -472,6 +486,48 @@ public final class ModelBakeService implements EasyModelBakeService {
               + ": "
               + decodeFailureMessage(exception));
     }
+  }
+
+  private ModelWithTextures withAddOns(
+      ModelWithTextures base, List<ModelAddOn> addOns, ResourceManager resourceManager) {
+    if (addOns.isEmpty()) {
+      return base;
+    }
+
+    ModelWithTextures combined = base;
+    for (int i = 0; i < addOns.size(); i++) {
+      combined = this.withAddOn(combined, addOns.get(i), ADD_ONS_FIELD + "." + i, resourceManager);
+    }
+    return combined.withModelId(combinedModelId(base.model().modelId(), addOns));
+  }
+
+  private ModelWithTextures withAddOn(
+      ModelWithTextures base, ModelAddOn addOn, String field, ResourceManager resourceManager) {
+    Optional<ModelResourceCandidate> modelResource =
+        this.findModelResource(addOn.model(), resourceManager).candidate();
+    if (modelResource.isEmpty()) {
+      return base.withWarning(
+          field, "Missing add-on model " + addOn.model() + ", the model is shown without it.");
+    }
+
+    try {
+      DecodedModel addOnModel =
+          modelResource.get().decoder().decode(addOn.model(), modelResource.get().resource());
+      return ModelAddOnMerger.merge(base, addOn, addOnModel, field, resourceManager);
+    } catch (EasyModelDecodeException exception) {
+      return base.withWarning(
+          field,
+          "Could not decode add-on model "
+              + addOn.model()
+              + ", the model is shown without it: "
+              + decodeFailureMessage(exception));
+    }
+  }
+
+  private static ResourceLocation combinedModelId(
+      ResourceLocation baseModelId, List<ModelAddOn> addOns) {
+    UUID addOnsId = UUID.nameUUIDFromBytes(addOns.toString().getBytes(StandardCharsets.UTF_8));
+    return baseModelId.withSuffix("/" + addOnsId);
   }
 
   private record ModelResourceCandidate(

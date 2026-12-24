@@ -25,14 +25,18 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.markusbordihn.easymodelentities.Constants;
+import de.markusbordihn.easymodelentities.api.data.EasyModelTextureBlend;
 import de.markusbordihn.easymodelentities.data.model.Vec3f;
 import de.markusbordihn.easymodelentities.data.profile.ModelBodyType;
 import de.markusbordihn.easymodelentities.data.renderprofile.*;
 import java.io.StringReader;
+import java.util.List;
 import java.util.Map;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class ModelRenderProfileParserTest {
 
@@ -274,6 +278,121 @@ class ModelRenderProfileParserTest {
     assertEquals(
         new ResourceLocation("minecraft", "textures/block/chest.png"),
         renderProfile.textures().get(1));
+  }
+
+  @Test
+  @DisplayName("Add-ons keep their order and textures")
+  void parsesAddOns() {
+    ResourceLocation hair = new ResourceLocation("example", "easy_model_entities/models/hair");
+    ResourceLocation gear = new ResourceLocation("example", "easy_model_entities/models/gear");
+    ResourceLocation texture = new ResourceLocation("example", "textures/entity/gear.png");
+
+    EasyModelRenderProfile renderProfile =
+        parse(
+            "{\"preset_type\":\"static\",\"add_ons\":[{\"model\":\""
+                + hair
+                + "\"},{\"model\":\""
+                + gear
+                + "\",\"textures\":{\"0\":\""
+                + texture
+                + "\"}}]}");
+
+    assertEquals(ModelRenderProfileStatus.ACTIVE, renderProfile.status());
+    assertTrue(
+        renderProfile.validationIssues().stream()
+            .noneMatch(issue -> issue.field().startsWith("add_ons")));
+    assertEquals(
+        List.of(new ModelAddOn(hair, Map.of()), new ModelAddOn(gear, Map.of(0, texture))),
+        renderProfile.addOns());
+  }
+
+  @ParameterizedTest
+  @DisplayName("A broken add-on entry only warns and keeps the other add-ons")
+  @ValueSource(
+      strings = {
+        "{}",
+        "\"example:easy_model_entities/models/hair\"",
+        "{\"model\":7}",
+        "{\"model\":\"example:Not A Path\"}"
+      })
+  void skipsBrokenAddOns(String brokenAddOn) {
+    ResourceLocation gear = new ResourceLocation("example", "easy_model_entities/models/gear");
+
+    EasyModelRenderProfile renderProfile =
+        parse(
+            "{\"preset_type\":\"static\",\"add_ons\":["
+                + brokenAddOn
+                + ",{\"model\":\""
+                + gear
+                + "\"}]}");
+
+    assertEquals(ModelRenderProfileStatus.ACTIVE, renderProfile.status());
+    assertEquals(List.of(new ModelAddOn(gear, Map.of())), renderProfile.addOns());
+    assertTrue(
+        renderProfile.validationIssues().stream()
+            .anyMatch(issue -> issue.field().startsWith("add_ons.0")));
+  }
+
+  @Test
+  @DisplayName("Add-ons that are not a list or have broken textures only warn")
+  void warnsAboutBrokenAddOnFields() {
+    ResourceLocation gear = new ResourceLocation("example", "easy_model_entities/models/gear");
+
+    EasyModelRenderProfile withoutList =
+        parse("{\"preset_type\":\"static\",\"add_ons\":\"" + gear + "\"}");
+    EasyModelRenderProfile brokenTextures =
+        parse(
+            "{\"preset_type\":\"static\",\"add_ons\":[{\"model\":\""
+                + gear
+                + "\",\"textures\":{\"first\":\"example:textures/entity/gear.png\"}}]}");
+
+    assertEquals(ModelRenderProfileStatus.ACTIVE, withoutList.status());
+    assertTrue(withoutList.addOns().isEmpty());
+    assertEquals(ModelRenderProfileStatus.ACTIVE, brokenTextures.status());
+    assertEquals(List.of(new ModelAddOn(gear, Map.of())), brokenTextures.addOns());
+  }
+
+  @Test
+  @DisplayName("Texture blends are read per slot, broken entries only warn")
+  void parsesTextureBlends() {
+    EasyModelRenderProfile renderProfile =
+        parse(
+            """
+            {
+              "preset_type": "static",
+              "texture_blends": {
+                "Lamp": "emissive",
+                "1": "translucent",
+                "glass": "glowing",
+                "not a slot": "emissive",
+                "hat": 7
+              }
+            }
+            """);
+
+    assertEquals(ModelRenderProfileStatus.ACTIVE, renderProfile.status());
+    assertEquals(
+        Map.of("lamp", EasyModelTextureBlend.EMISSIVE, "1", EasyModelTextureBlend.TRANSLUCENT),
+        renderProfile.textureBlends());
+    assertEquals(
+        List.of("texture_blends.glass", "texture_blends.not a slot", "texture_blends.hat"),
+        renderProfile.validationIssues().stream()
+            .map(ModelRenderProfileValidationIssue::field)
+            .filter(field -> field.startsWith("texture_blends"))
+            .toList());
+  }
+
+  @Test
+  @DisplayName("Texture blends that are not an object only warn")
+  void warnsAboutTextureBlendsWithoutSlots() {
+    EasyModelRenderProfile renderProfile =
+        parse("{\"preset_type\":\"static\",\"texture_blends\":\"emissive\"}");
+
+    assertEquals(ModelRenderProfileStatus.ACTIVE, renderProfile.status());
+    assertTrue(renderProfile.textureBlends().isEmpty());
+    assertTrue(
+        renderProfile.validationIssues().stream()
+            .anyMatch(issue -> issue.field().equals("texture_blends")));
   }
 
   @Test

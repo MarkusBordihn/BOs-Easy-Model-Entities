@@ -50,6 +50,10 @@ public class EasyModelHostBlockEntityRenderer<T extends EasyModelHostBlockEntity
       MultiBufferSource bufferSource,
       int packedLight,
       int packedOverlay) {
+    if (EasyModelBlockEntityWorldPass.isAlreadyDrawn(blockEntity)) {
+      return;
+    }
+
     EasyModelRenderState renderState =
         EasyModelBlockEntityRenderBackend.resolveRenderState(
             blockEntity.getEasyModelRuntimeContract());
@@ -83,6 +87,9 @@ public class EasyModelHostBlockEntityRenderer<T extends EasyModelHostBlockEntity
 
   @Override
   public boolean shouldRenderOffScreen(T blockEntity) {
-    return true;
+    return !EasyModelCullingBounds.staysInsideSection(
+        blockEntity.getBlockPos(),
+        EasyModelBlockEntityRenderBackend.resolveRenderState(
+            blockEntity.getEasyModelRuntimeContract()));
   }
 }

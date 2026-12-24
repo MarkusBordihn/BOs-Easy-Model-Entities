@@ -1,0 +1,11 @@
+{
+  "schema_version": "0.2.0",
+  "model_type": "entity",
+  "preset_type": "humanoid_wandering",
+  "version": "demo-patchwork-traveller-v1",
+  "dimensions": {
+    "width": 0.75,
+    "height": 1.9,
+    "eye_height": 1.3
+  }
+}

@@ -122,6 +122,10 @@ assets/<namespace>/textures/block/<texture>.png
 
 See the [Pack Usage wiki page](wiki/User-Guide.md) for the full structure.
 
+Render profiles can also combine a base model with parts from other models (`add_ons`) and make
+textures glow or translucent (`texture_blends`). Both are explained in the
+[Profile Reference wiki page](wiki/Profile-Reference.md).
+
 ## Developer Integration
 
 Mods can integrate EME into their own renderers by implementing
@@ -139,42 +143,25 @@ Custom part animation can either add to the automatic EME transform or replace i
 The client API can inspect and control the keyframe clips of an entity or block entity:
 
 ```java
-List<EasyModelAnimationInfo> animations =
-  EasyModelEntitiesClientApi.listAnimations(profileId);
+List<EasyModelAnimationInfo> animations = EasyModelEntitiesClientApi.listAnimations(profileId);
 
-EasyModelEntitiesClientApi.
+EasyModelEntitiesClientApi.playAnimation(entity, EasyModelAnimation.named("wave"));
 
-playAnimation(
-  entity,
-  EasyModelAnimation.named("wave"));
+EasyModelEntitiesClientApi.playAnimation(
+    entity,
+    EasyModelAnimation.named("wave"),
+    EasyModelAnimationPlaybackMode.LOOP,
+    EasyModelAnimationTransition.DEFAULT);
 
-  EasyModelEntitiesClientApi.
+EasyModelEntitiesClientApi.playAnimation(
+    entity,
+    EasyModelAnimation.named("wave"),
+    EasyModelAnimationPlayback.DEFAULT
+        .withMode(EasyModelAnimationPlaybackMode.REPEAT)
+        .withRepeat(3),
+    EasyModelAnimationTransition.DEFAULT);
 
-playAnimation(
-  entity,
-  EasyModelAnimation.named("wave"),
-
-EasyModelAnimationPlaybackMode.LOOP,
-EasyModelAnimationTransition.DEFAULT);
-
-  EasyModelEntitiesClientApi.
-
-playAnimation(
-  entity,
-  EasyModelAnimation.named("wave"),
-  EasyModelAnimationPlayback.DEFAULT
-    .
-
-withMode(EasyModelAnimationPlaybackMode.REPEAT)
-    .
-
-withRepeat(3),
-
-EasyModelAnimationTransition.DEFAULT);
-
-  EasyModelEntitiesClientApi.
-
-stopAnimation(entity);
+EasyModelEntitiesClientApi.stopAnimation(entity);
 ```
 
 `EasyModelAnimation` is a flat value type: use its constants for standard states,
