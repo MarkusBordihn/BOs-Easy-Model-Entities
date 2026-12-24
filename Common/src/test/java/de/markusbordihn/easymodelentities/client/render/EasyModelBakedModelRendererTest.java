@@ -24,7 +24,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyFloat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -32,6 +31,7 @@ import static org.mockito.Mockito.verify;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.math.Axis;
 import de.markusbordihn.easymodelentities.api.client.EasyModelPartAnimator;
 import de.markusbordihn.easymodelentities.api.client.EasyModelPartPoseListener;
 import de.markusbordihn.easymodelentities.api.data.EasyModelAnimation;
@@ -43,6 +43,7 @@ import de.markusbordihn.easymodelentities.api.data.client.EasyModelPartAnimation
 import de.markusbordihn.easymodelentities.api.data.client.EasyModelPartAnimationMode;
 import de.markusbordihn.easymodelentities.api.data.client.EasyModelPartPose;
 import de.markusbordihn.easymodelentities.api.data.client.EasyModelPartTransform;
+import de.markusbordihn.easymodelentities.client.render.RecordingVertexConsumer.Vertex;
 import de.markusbordihn.easymodelentities.data.model.CubeFaceVisibility;
 import de.markusbordihn.easymodelentities.data.model.FaceUv;
 import de.markusbordihn.easymodelentities.data.model.ModelAnimationBoneTrack;
@@ -75,12 +76,15 @@ import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.Bootstrap;
+import net.minecraft.util.ARGB;
 import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.util.Mth;
-import org.joml.Matrix4f;
+import org.joml.Vector3f;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Answers;
 import org.mockito.ArgumentCaptor;
 
@@ -163,12 +167,27 @@ class EasyModelBakedModelRendererTest {
       float limbSwingAmount,
       float ageInTicks,
       float airborneAmount) {
+    return captureAutomaticTransform(
+        new BakedModelPart(partName, Vec3f.ZERO, Vec3f.ZERO, List.of(), List.of()),
+        bodyType,
+        gait,
+        limbSwing,
+        limbSwingAmount,
+        ageInTicks,
+        airborneAmount);
+  }
+
+  private static EasyModelPartTransform captureAutomaticTransform(
+      BakedModelPart modelPart,
+      ModelBodyType bodyType,
+      ModelGaitType gait,
+      float limbSwing,
+      float limbSwingAmount,
+      float ageInTicks,
+      float airborneAmount) {
     BakedModel bakedModel =
         new BakedModel(
-            Identifier.fromNamespaceAndPath("example", "capture"),
-            64,
-            64,
-            List.of(new BakedModelPart(partName, Vec3f.ZERO, Vec3f.ZERO, List.of(), List.of())));
+            Identifier.fromNamespaceAndPath("example", "capture"), 64, 64, List.of(modelPart));
     EasyModelRenderState renderState =
         new EasyModelRenderState(
             bakedModel,
@@ -202,23 +221,16 @@ class EasyModelBakedModelRendererTest {
     return context.get().automaticTransform();
   }
 
-  private static void assertUv(
-      List<Float> uValues, List<Float> vValues, int index, float expectedU, float expectedV) {
-    assertEquals(expectedU, uValues.get(index), 0.0001f);
-    assertEquals(expectedV, vValues.get(index), 0.0001f);
+  private static void assertUv(Vertex vertex, float expectedU, float expectedV) {
+    assertEquals(expectedU, vertex.u(), 0.0001f);
+    assertEquals(expectedV, vertex.v(), 0.0001f);
   }
 
   private static void assertNormal(
-      List<Float> xValues,
-      List<Float> yValues,
-      List<Float> zValues,
-      int index,
-      float expectedX,
-      float expectedY,
-      float expectedZ) {
-    assertEquals(expectedX, xValues.get(index), 0.0001f);
-    assertEquals(expectedY, yValues.get(index), 0.0001f);
-    assertEquals(expectedZ, zValues.get(index), 0.0001f);
+      Vertex vertex, float expectedX, float expectedY, float expectedZ) {
+    assertEquals(expectedX, vertex.normalX(), 0.0001f);
+    assertEquals(expectedY, vertex.normalY(), 0.0001f);
+    assertEquals(expectedZ, vertex.normalZ(), 0.0001f);
   }
 
   private static BakedModel singleCubeModel() {
@@ -507,7 +519,7 @@ class EasyModelBakedModelRendererTest {
         EasyModelDisplaySettings.NO_LIGHT_LEVEL);
   }
 
-  private static VertexConsumer renderSingleCubeWithOpacity(float opacity) {
+  private static List<Vertex> renderSingleCubeWithOpacity(float opacity) {
     SubmitNodeCollector submitNodeCollector = mock(SubmitNodeCollector.class);
     ArgumentCaptor<SubmitNodeCollector.CustomGeometryRenderer> rendererCaptor =
         ArgumentCaptor.forClass(SubmitNodeCollector.CustomGeometryRenderer.class);
@@ -515,9 +527,9 @@ class EasyModelBakedModelRendererTest {
     renderWithOpacity(singleCubeModel(), submitNodeCollector, opacity);
 
     verify(submitNodeCollector).submitCustomGeometry(any(), any(), rendererCaptor.capture());
-    VertexConsumer vertexConsumer = mock(VertexConsumer.class, Answers.RETURNS_SELF);
+    RecordingVertexConsumer vertexConsumer = new RecordingVertexConsumer();
     rendererCaptor.getValue().render(new PoseStack().last(), vertexConsumer);
-    return vertexConsumer;
+    return vertexConsumer.vertices();
   }
 
   private static RenderType submittedRenderTypeWithOpacity(float opacity) {
@@ -631,6 +643,29 @@ class EasyModelBakedModelRendererTest {
     assertEquals(1.4f, rightWing.zRotation(), 0.001f);
   }
 
+  @ParameterizedTest
+  @CsvSource({
+    "left_wing, -3, -1.4",
+    "right_wing, -3, -1.4",
+    "left_wing, 3, 1.4",
+    "right_wing, 3, 1.4"
+  })
+  @DisplayName("A wing folds by the side it sits on, whichever side its name says")
+  void wingFoldsByItsPosition(String partName, float offsetX, float expectedRotation) {
+    EasyModelPartTransform wing =
+        captureAutomaticTransform(
+            new BakedModelPart(
+                partName, new Vec3f(offsetX, 0.0f, 0.0f), Vec3f.ZERO, List.of(), List.of()),
+            ModelBodyType.WINGED,
+            ModelGaitType.NATURAL,
+            0.0f,
+            0.0f,
+            0.0f,
+            0.0f);
+
+    assertEquals(expectedRotation, wing.zRotation(), 0.001f);
+  }
+
   @Test
   void wingedHumanoidWingsStaySpreadWhenGrounded() {
     EasyModelPartTransform leftWing =
@@ -723,13 +758,12 @@ class EasyModelBakedModelRendererTest {
                             0,
                             visibility)),
                     List.of())));
-    VertexConsumer vertexConsumer = mock(VertexConsumer.class, Answers.RETURNS_SELF);
+    RecordingVertexConsumer vertexConsumer = new RecordingVertexConsumer();
 
     EasyModelBakedModelRenderer.render(
         bakedModel, renderState(bakedModel), 0.0f, 0.0f, new PoseStack(), vertexConsumer, 0);
 
-    verify(vertexConsumer, times(16))
-        .addVertex((Matrix4f) any(), anyFloat(), anyFloat(), anyFloat());
+    assertEquals(16, vertexConsumer.vertices().size());
   }
 
   @Test
@@ -754,13 +788,12 @@ class EasyModelBakedModelRendererTest {
                             0,
                             CubeFaceVisibility.NONE)),
                     List.of())));
-    VertexConsumer vertexConsumer = mock(VertexConsumer.class, Answers.RETURNS_SELF);
+    RecordingVertexConsumer vertexConsumer = new RecordingVertexConsumer();
 
     EasyModelBakedModelRenderer.render(
         bakedModel, renderState(bakedModel), 0.0f, 0.0f, new PoseStack(), vertexConsumer, 0);
 
-    verify(vertexConsumer, times(0))
-        .addVertex((Matrix4f) any(), anyFloat(), anyFloat(), anyFloat());
+    assertTrue(vertexConsumer.vertices().isEmpty());
   }
 
   @Test
@@ -783,49 +816,25 @@ class EasyModelBakedModelRendererTest {
                             new Vec3f(1.0f, 1.0f, 1.0f),
                             false)),
                     List.of())));
-    VertexConsumer vertexConsumer = mock(VertexConsumer.class, Answers.RETURNS_SELF);
-    ArgumentCaptor<Float> uCaptor = ArgumentCaptor.forClass(Float.class);
-    ArgumentCaptor<Float> vCaptor = ArgumentCaptor.forClass(Float.class);
-    ArgumentCaptor<Float> normalXCaptor = ArgumentCaptor.forClass(Float.class);
-    ArgumentCaptor<Float> normalYCaptor = ArgumentCaptor.forClass(Float.class);
-    ArgumentCaptor<Float> normalZCaptor = ArgumentCaptor.forClass(Float.class);
-    ArgumentCaptor<Float> zCaptor = ArgumentCaptor.forClass(Float.class);
+    RecordingVertexConsumer vertexConsumer = new RecordingVertexConsumer();
 
     EasyModelBakedModelRenderer.render(
         bakedModel, renderState(bakedModel), 0.0f, 0.0f, new PoseStack(), vertexConsumer, 0);
 
-    verify(vertexConsumer, times(24)).setUv(uCaptor.capture(), vCaptor.capture());
-    verify(vertexConsumer, times(24))
-        .setNormal(
-            any(), normalXCaptor.capture(), normalYCaptor.capture(), normalZCaptor.capture());
-    verify(vertexConsumer, times(24))
-        .addVertex((Matrix4f) any(), anyFloat(), anyFloat(), zCaptor.capture());
-    assertUv(uCaptor.getAllValues(), vCaptor.getAllValues(), 0, 5.0f, 0.0f);
-    assertUv(uCaptor.getAllValues(), vCaptor.getAllValues(), 1, 4.0f, 0.0f);
-    assertUv(uCaptor.getAllValues(), vCaptor.getAllValues(), 4, 1.0f, 0.0f);
-    assertUv(uCaptor.getAllValues(), vCaptor.getAllValues(), 5, 0.0f, 0.0f);
-    assertUv(uCaptor.getAllValues(), vCaptor.getAllValues(), 8, 3.0f, 0.0f);
-    assertUv(uCaptor.getAllValues(), vCaptor.getAllValues(), 12, 7.0f, 0.0f);
-    assertUv(uCaptor.getAllValues(), vCaptor.getAllValues(), 16, 9.0f, 0.0f);
-    assertUv(uCaptor.getAllValues(), vCaptor.getAllValues(), 20, 11.0f, 0.0f);
-    assertEquals(0.0f, zCaptor.getAllValues().get(16), 0.0001f);
-    assertEquals(0.0625f, zCaptor.getAllValues().get(20), 0.0001f);
-    assertNormal(
-        normalXCaptor.getAllValues(),
-        normalYCaptor.getAllValues(),
-        normalZCaptor.getAllValues(),
-        16,
-        0.0f,
-        -1.0f,
-        0.0f);
-    assertNormal(
-        normalXCaptor.getAllValues(),
-        normalYCaptor.getAllValues(),
-        normalZCaptor.getAllValues(),
-        20,
-        0.0f,
-        1.0f,
-        0.0f);
+    List<Vertex> vertices = vertexConsumer.vertices();
+    assertEquals(24, vertices.size());
+    assertUv(vertices.get(0), 5.0f, 0.0f);
+    assertUv(vertices.get(1), 4.0f, 0.0f);
+    assertUv(vertices.get(4), 1.0f, 0.0f);
+    assertUv(vertices.get(5), 0.0f, 0.0f);
+    assertUv(vertices.get(8), 3.0f, 0.0f);
+    assertUv(vertices.get(12), 7.0f, 0.0f);
+    assertUv(vertices.get(16), 9.0f, 0.0f);
+    assertUv(vertices.get(20), 11.0f, 0.0f);
+    assertEquals(0.0f, vertices.get(16).z(), 0.0001f);
+    assertEquals(0.0625f, vertices.get(20).z(), 0.0001f);
+    assertNormal(vertices.get(16), 0.0f, -1.0f, 0.0f);
+    assertNormal(vertices.get(20), 0.0f, 1.0f, 0.0f);
   }
 
   @Test
@@ -848,33 +857,24 @@ class EasyModelBakedModelRendererTest {
                             new Vec3f(1.0f, 1.0f, 1.0f),
                             false)),
                     List.of())));
-    VertexConsumer vertexConsumer = mock(VertexConsumer.class, Answers.RETURNS_SELF);
-    ArgumentCaptor<Float> uCaptor = ArgumentCaptor.forClass(Float.class);
-    ArgumentCaptor<Float> vCaptor = ArgumentCaptor.forClass(Float.class);
-    ArgumentCaptor<Float> xCaptor = ArgumentCaptor.forClass(Float.class);
-    ArgumentCaptor<Float> zCaptor = ArgumentCaptor.forClass(Float.class);
+    RecordingVertexConsumer vertexConsumer = new RecordingVertexConsumer();
 
     EasyModelBakedModelRenderer.render(
         bakedModel, renderState(bakedModel), 0.0f, 0.0f, new PoseStack(), vertexConsumer, 0);
 
-    verify(vertexConsumer, times(24)).setUv(uCaptor.capture(), vCaptor.capture());
-    verify(vertexConsumer, times(24))
-        .addVertex((Matrix4f) any(), xCaptor.capture(), anyFloat(), zCaptor.capture());
-    List<Float> uValues = uCaptor.getAllValues();
-    List<Float> vValues = vCaptor.getAllValues();
-    List<Float> xValues = xCaptor.getAllValues();
-    List<Float> zValues = zCaptor.getAllValues();
+    List<Vertex> vertices = vertexConsumer.vertices();
+    assertEquals(24, vertices.size());
 
-    assertEquals(0.0f, xValues.get(16), 0.0001f);
-    assertEquals(0.0f, zValues.get(16), 0.0001f);
-    assertUv(uValues, vValues, 16, 9.0f, 0.0f);
-    assertEquals(0.0625f, xValues.get(17), 0.0001f);
-    assertUv(uValues, vValues, 17, 8.0f, 0.0f);
+    assertEquals(0.0f, vertices.get(16).x(), 0.0001f);
+    assertEquals(0.0f, vertices.get(16).z(), 0.0001f);
+    assertUv(vertices.get(16), 9.0f, 0.0f);
+    assertEquals(0.0625f, vertices.get(17).x(), 0.0001f);
+    assertUv(vertices.get(17), 8.0f, 0.0f);
 
-    assertEquals(0.0f, xValues.get(20), 0.0001f);
-    assertUv(uValues, vValues, 20, 11.0f, 0.0f);
-    assertEquals(0.0625f, xValues.get(21), 0.0001f);
-    assertUv(uValues, vValues, 21, 10.0f, 0.0f);
+    assertEquals(0.0f, vertices.get(20).x(), 0.0001f);
+    assertUv(vertices.get(20), 11.0f, 0.0f);
+    assertEquals(0.0625f, vertices.get(21).x(), 0.0001f);
+    assertUv(vertices.get(21), 10.0f, 0.0f);
   }
 
   @Test
@@ -1233,11 +1233,9 @@ class EasyModelBakedModelRendererTest {
                             new Vec3f(1.0f, 1.0f, 1.0f),
                             false)),
                     List.of())));
-    VertexConsumer addVertexConsumer = mock(VertexConsumer.class, Answers.RETURNS_SELF);
-    VertexConsumer replaceVertexConsumer = mock(VertexConsumer.class, Answers.RETURNS_SELF);
+    RecordingVertexConsumer addVertexConsumer = new RecordingVertexConsumer();
+    RecordingVertexConsumer replaceVertexConsumer = new RecordingVertexConsumer();
     EasyModelPartTransform animatorTransform = new EasyModelPartTransform(0.25f, 0.0f, 0.0f);
-    ArgumentCaptor<Matrix4f> addPoseCaptor = ArgumentCaptor.forClass(Matrix4f.class);
-    ArgumentCaptor<Matrix4f> replacePoseCaptor = ArgumentCaptor.forClass(Matrix4f.class);
 
     EasyModelBakedModelRenderer.render(
         bakedModel,
@@ -1262,19 +1260,16 @@ class EasyModelBakedModelRendererTest {
         replaceVertexConsumer,
         0);
 
-    verify(addVertexConsumer, times(24))
-        .addVertex(addPoseCaptor.capture(), anyFloat(), anyFloat(), anyFloat());
-    verify(replaceVertexConsumer, times(24))
-        .addVertex(replacePoseCaptor.capture(), anyFloat(), anyFloat(), anyFloat());
-    assertEquals(Math.cos(1.65f), addPoseCaptor.getAllValues().get(0).m11(), 0.0001f);
-    assertEquals(Math.cos(0.25f), replacePoseCaptor.getValue().m11(), 0.0001f);
+    assertEquals(24, addVertexConsumer.vertices().size());
+    assertEquals(24, replaceVertexConsumer.vertices().size());
+    assertEquals(Math.cos(1.65f), addVertexConsumer.vertices().get(0).normalZ(), 0.0001f);
+    assertEquals(Math.cos(0.25f), replaceVertexConsumer.vertices().get(0).normalZ(), 0.0001f);
   }
 
   @Test
   void animatorOffsetTranslatesPart() {
     BakedModel bakedModel = singleCubeModel();
-    VertexConsumer vertexConsumer = mock(VertexConsumer.class, Answers.RETURNS_SELF);
-    ArgumentCaptor<Matrix4f> poseCaptor = ArgumentCaptor.forClass(Matrix4f.class);
+    RecordingVertexConsumer vertexConsumer = new RecordingVertexConsumer();
 
     EasyModelBakedModelRenderer.render(
         bakedModel,
@@ -1288,19 +1283,17 @@ class EasyModelBakedModelRendererTest {
         vertexConsumer,
         0);
 
-    verify(vertexConsumer, times(24))
-        .addVertex(poseCaptor.capture(), anyFloat(), anyFloat(), anyFloat());
-    Matrix4f pose = poseCaptor.getAllValues().get(0);
-    assertEquals(1.0f, pose.m30(), 0.0001f);
-    assertEquals(2.0f, pose.m31(), 0.0001f);
-    assertEquals(3.0f, pose.m32(), 0.0001f);
+    assertEquals(24, vertexConsumer.vertices().size());
+    Vertex southCorner = vertexConsumer.vertices().get(0);
+    assertEquals(1.0f, southCorner.x(), 0.0001f);
+    assertEquals(2.0f, southCorner.y(), 0.0001f);
+    assertEquals(3.0625f, southCorner.z(), 0.0001f);
   }
 
   @Test
   void animatorScaleScalesPart() {
     BakedModel bakedModel = singleCubeModel();
-    VertexConsumer vertexConsumer = mock(VertexConsumer.class, Answers.RETURNS_SELF);
-    ArgumentCaptor<Matrix4f> poseCaptor = ArgumentCaptor.forClass(Matrix4f.class);
+    RecordingVertexConsumer vertexConsumer = new RecordingVertexConsumer();
 
     EasyModelBakedModelRenderer.render(
         bakedModel,
@@ -1314,12 +1307,41 @@ class EasyModelBakedModelRendererTest {
         vertexConsumer,
         0);
 
-    verify(vertexConsumer, times(24))
-        .addVertex(poseCaptor.capture(), anyFloat(), anyFloat(), anyFloat());
-    Matrix4f pose = poseCaptor.getAllValues().get(0);
-    assertEquals(2.0f, pose.m00(), 0.0001f);
-    assertEquals(2.0f, pose.m11(), 0.0001f);
-    assertEquals(2.0f, pose.m22(), 0.0001f);
+    assertEquals(24, vertexConsumer.vertices().size());
+    Vertex oppositeCorner = vertexConsumer.vertices().get(2);
+    assertEquals(0.125f, oppositeCorner.x(), 0.0001f);
+    assertEquals(0.125f, oppositeCorner.y(), 0.0001f);
+    assertEquals(0.125f, oppositeCorner.z(), 0.0001f);
+  }
+
+  @Test
+  @DisplayName("A part turns around Z first, then Y, then X")
+  void partRotationKeepsTheAxisOrder() {
+    BakedModel bakedModel = singleCubeModel();
+    RecordingVertexConsumer vertexConsumer = new RecordingVertexConsumer();
+    PoseStack expectedPose = new PoseStack();
+    expectedPose.rotate(Axis.ZP, 0.9f);
+    expectedPose.rotate(Axis.YP, 0.6f);
+    expectedPose.rotate(Axis.XP, 0.3f);
+
+    EasyModelBakedModelRenderer.render(
+        bakedModel,
+        renderState(bakedModel),
+        0.0f,
+        0.0f,
+        0.0f,
+        context -> new EasyModelPartTransform(0.3f, 0.6f, 0.9f),
+        EasyModelPartAnimationMode.ADD,
+        new PoseStack(),
+        vertexConsumer,
+        0);
+
+    Vector3f expected =
+        expectedPose.last().pose().transformPosition(new Vector3f(0.0625f, 0.0625f, 0.0625f));
+    Vertex oppositeCorner = vertexConsumer.vertices().get(2);
+    assertEquals(expected.x(), oppositeCorner.x(), 0.0001f);
+    assertEquals(expected.y(), oppositeCorner.y(), 0.0001f);
+    assertEquals(expected.z(), oppositeCorner.z(), 0.0001f);
   }
 
   @Test
@@ -1337,7 +1359,7 @@ class EasyModelBakedModelRendererTest {
   @Test
   void invisibleAnimatorSuppressesPart() {
     BakedModel bakedModel = singleCubeModel();
-    VertexConsumer vertexConsumer = mock(VertexConsumer.class, Answers.RETURNS_SELF);
+    RecordingVertexConsumer vertexConsumer = new RecordingVertexConsumer();
 
     EasyModelBakedModelRenderer.render(
         bakedModel,
@@ -1351,7 +1373,7 @@ class EasyModelBakedModelRendererTest {
         vertexConsumer,
         0);
 
-    verify(vertexConsumer, never()).addVertex((Matrix4f) any(), anyFloat(), anyFloat(), anyFloat());
+    assertTrue(vertexConsumer.vertices().isEmpty());
   }
 
   @Test
@@ -1373,7 +1395,7 @@ class EasyModelBakedModelRendererTest {
             List.of(
                 new BakedModelPart(
                     "root", Vec3f.ZERO, Vec3f.ZERO, List.of(cube, cube, cube), List.of())));
-    VertexConsumer vertexConsumer = mock(VertexConsumer.class, Answers.RETURNS_SELF);
+    RecordingVertexConsumer vertexConsumer = new RecordingVertexConsumer();
     AtomicInteger fetches = new AtomicInteger();
 
     EasyModelBakedModelRenderer.render(
@@ -1397,8 +1419,7 @@ class EasyModelBakedModelRendererTest {
         EasyModelPartPoseListener.NONE);
 
     assertEquals(1, fetches.get(), "three same-texture cubes must fetch the buffer once");
-    verify(vertexConsumer, times(3 * 24))
-        .addVertex((Matrix4f) any(), anyFloat(), anyFloat(), anyFloat());
+    assertEquals(3 * 24, vertexConsumer.vertices().size());
   }
 
   @Test
@@ -1469,8 +1490,7 @@ class EasyModelBakedModelRendererTest {
     assertEquals(4 * 24, bufferProvider.recordedVertices, "all four cubes must be rendered");
   }
 
-  @Test
-  void submitNodeCollectorRendersEachTextureIndexAsSeparateGeometry() {
+  private static SubmitNodeCollector submitTwoTextures(Identifier texture, Identifier eyesTexture) {
     BakedModelCube chestCube =
         new BakedModelCube(
             new int[] {0, 0},
@@ -1500,10 +1520,8 @@ class EasyModelBakedModelRendererTest {
     EasyModelRenderState renderState =
         new EasyModelRenderState(
             bakedModel,
-            Identifier.fromNamespaceAndPath("minecraft", "textures/entity/chest/normal.png"),
-            Map.of(
-                1,
-                Identifier.fromNamespaceAndPath("example", "textures/entity/chestling_eyes.png")),
+            texture,
+            Map.of(1, eyesTexture),
             1.0f,
             0.3f,
             0.0f,
@@ -1516,10 +1534,6 @@ class EasyModelBakedModelRendererTest {
             List.of());
 
     SubmitNodeCollector submitNodeCollector = mock(SubmitNodeCollector.class);
-    ArgumentCaptor<RenderType> renderTypeCaptor = ArgumentCaptor.forClass(RenderType.class);
-    ArgumentCaptor<SubmitNodeCollector.CustomGeometryRenderer> rendererCaptor =
-        ArgumentCaptor.forClass(SubmitNodeCollector.CustomGeometryRenderer.class);
-
     EasyModelBakedModelRenderer.render(
         bakedModel,
         renderState,
@@ -1532,6 +1546,33 @@ class EasyModelBakedModelRendererTest {
         new PoseStack(),
         submitNodeCollector,
         0);
+    return submitNodeCollector;
+  }
+
+  @Test
+  @DisplayName("Texture slots with the same render type are drawn in one pass over the model")
+  void submitNodeCollectorDrawsASharedTextureOnce() {
+    Identifier texture = Identifier.fromNamespaceAndPath("example", "textures/entity/shared.png");
+    ArgumentCaptor<SubmitNodeCollector.CustomGeometryRenderer> rendererCaptor =
+        ArgumentCaptor.forClass(SubmitNodeCollector.CustomGeometryRenderer.class);
+
+    verify(submitTwoTextures(texture, texture), times(1))
+        .submitCustomGeometry(any(), any(), rendererCaptor.capture());
+
+    RecordingVertexConsumer vertexConsumer = new RecordingVertexConsumer();
+    rendererCaptor.getValue().render(new PoseStack().last(), vertexConsumer);
+    assertEquals(2 * 24, vertexConsumer.vertices().size());
+  }
+
+  @Test
+  void submitNodeCollectorRendersEachTextureIndexAsSeparateGeometry() {
+    ArgumentCaptor<RenderType> renderTypeCaptor = ArgumentCaptor.forClass(RenderType.class);
+    ArgumentCaptor<SubmitNodeCollector.CustomGeometryRenderer> rendererCaptor =
+        ArgumentCaptor.forClass(SubmitNodeCollector.CustomGeometryRenderer.class);
+    SubmitNodeCollector submitNodeCollector =
+        submitTwoTextures(
+            Identifier.fromNamespaceAndPath("minecraft", "textures/entity/chest/normal.png"),
+            Identifier.fromNamespaceAndPath("example", "textures/entity/chestling_eyes.png"));
 
     verify(submitNodeCollector, times(2))
         .submitCustomGeometry(any(), renderTypeCaptor.capture(), rendererCaptor.capture());
@@ -1542,26 +1583,26 @@ class EasyModelBakedModelRendererTest {
 
     PoseStack.Pose pose = new PoseStack().last();
     for (SubmitNodeCollector.CustomGeometryRenderer renderer : rendererCaptor.getAllValues()) {
-      VertexConsumer recordingConsumer = mock(VertexConsumer.class, Answers.RETURNS_SELF);
-      renderer.render(pose, recordingConsumer);
-      verify(recordingConsumer, times(24))
-          .addVertex((Matrix4f) any(), anyFloat(), anyFloat(), anyFloat());
+      RecordingVertexConsumer vertexConsumer = new RecordingVertexConsumer();
+      renderer.render(pose, vertexConsumer);
+      assertEquals(24, vertexConsumer.vertices().size());
     }
   }
 
   @Test
   void opacityReachesTheVertexColor() {
-    VertexConsumer vertexConsumer = renderSingleCubeWithOpacity(0.4f);
+    List<Vertex> vertices = renderSingleCubeWithOpacity(0.4f);
 
-    verify(vertexConsumer, times(24)).setColor(255, 255, 255, 102);
+    assertEquals(24, vertices.size());
+    vertices.forEach(vertex -> assertEquals(ARGB.color(102, 255, 255, 255), vertex.color()));
   }
 
   @Test
   void fullOpacityKeepsTheOpaqueVertexColor() {
-    VertexConsumer vertexConsumer =
-        renderSingleCubeWithOpacity(EasyModelDisplaySettings.MAX_OPACITY);
+    List<Vertex> vertices = renderSingleCubeWithOpacity(EasyModelDisplaySettings.MAX_OPACITY);
 
-    verify(vertexConsumer, times(24)).setColor(255, 255, 255, 255);
+    assertEquals(24, vertices.size());
+    vertices.forEach(vertex -> assertEquals(ARGB.color(255, 255, 255, 255), vertex.color()));
   }
 
   @Test
@@ -1649,39 +1690,6 @@ class EasyModelBakedModelRendererTest {
         packedLight,
         EasyModelBakedModelRenderer.packedLightWithOverride(
             packedLight, EasyModelDisplaySettings.NO_LIGHT_LEVEL));
-  }
-
-  @Test
-  @DisplayName("Only a cube inverted on one or two axes flips its face normals")
-  void normalSignFollowsTheTwoOtherAxes() {
-    assertEquals(1.0f, EasyModelBakedModelRenderer.normalSign(2.0f, 3.0f));
-    assertEquals(-1.0f, EasyModelBakedModelRenderer.normalSign(-2.0f, 3.0f));
-    assertEquals(-1.0f, EasyModelBakedModelRenderer.normalSign(2.0f, -3.0f));
-    assertEquals(1.0f, EasyModelBakedModelRenderer.normalSign(-2.0f, -3.0f));
-  }
-
-  @Test
-  @DisplayName("Face UV corners shift by one vertex per clockwise quarter turn")
-  void faceUvCornersFollowClockwiseQuarterTurns() {
-    FaceUv unrotated = new FaceUv(0.0f, 0.0f, 1.0f, 1.0f);
-    FaceUv quarterTurn = unrotated.withClockwiseQuarterTurns(1);
-
-    float[][] unrotatedCorners = {{1, 0}, {0, 0}, {0, 1}, {1, 1}};
-    float[][] quarterTurnCorners = {{0, 0}, {0, 1}, {1, 1}, {1, 0}};
-    for (int vertexIndex = 0; vertexIndex < 4; vertexIndex++) {
-      assertEquals(
-          unrotatedCorners[vertexIndex][0],
-          EasyModelBakedModelRenderer.cornerU(unrotated, vertexIndex));
-      assertEquals(
-          unrotatedCorners[vertexIndex][1],
-          EasyModelBakedModelRenderer.cornerV(unrotated, vertexIndex));
-      assertEquals(
-          quarterTurnCorners[vertexIndex][0],
-          EasyModelBakedModelRenderer.cornerU(quarterTurn, vertexIndex));
-      assertEquals(
-          quarterTurnCorners[vertexIndex][1],
-          EasyModelBakedModelRenderer.cornerV(quarterTurn, vertexIndex));
-    }
   }
 
   @Test

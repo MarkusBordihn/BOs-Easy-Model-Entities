@@ -120,7 +120,8 @@ public final class EasyModelRenderStateResolver {
         bakeResult.fallback(),
         fallbackTexture,
         bakeResult.validationIssues(),
-        renderProfile.opacity());
+        renderProfile.opacity(),
+        renderProfile.textureBlends());
   }
 
   private static EasyModelRenderState fallback(
