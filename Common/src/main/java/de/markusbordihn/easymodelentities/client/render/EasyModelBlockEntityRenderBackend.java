@@ -48,6 +48,7 @@ import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.phys.AABB;
 
 public final class EasyModelBlockEntityRenderBackend {
 
@@ -64,6 +65,11 @@ public final class EasyModelBlockEntityRenderBackend {
 
   public static EasyModelRenderState resolveRenderState(EasyModelRuntimeContract contract) {
     return EasyModelRenderStateCache.resolve(contract);
+  }
+
+  public static AABB renderBounds(EasyModelHostBlockEntity blockEntity) {
+    return EasyModelCullingBounds.blockEntityBounds(
+        blockEntity.getBlockPos(), resolveRenderState(blockEntity.getEasyModelRuntimeContract()));
   }
 
   public static void render(

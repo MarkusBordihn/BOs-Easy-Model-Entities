@@ -23,10 +23,20 @@ import de.markusbordihn.clientruntimeinterfacetoolkit.testrunner.GameClientBuild
 import de.markusbordihn.clientruntimeinterfacetoolkit.testrunner.GameClientExtension;
 import de.markusbordihn.clientruntimeinterfacetoolkit.testrunner.Until;
 import de.markusbordihn.clientruntimeinterfacetoolkit.testrunner.data.CompareOptions;
+import de.markusbordihn.clientruntimeinterfacetoolkit.testrunner.data.Parameters;
+import de.markusbordihn.clientruntimeinterfacetoolkit.testrunner.data.ScreenshotOptions.CropRegion;
 import de.markusbordihn.clientruntimeinterfacetoolkit.testrunner.data.TestArea;
 import de.markusbordihn.clientruntimeinterfacetoolkit.testrunner.data.api.CaptureComparison;
 import de.markusbordihn.clientruntimeinterfacetoolkit.testrunner.data.api.CaptureCrop;
+import java.io.IOException;
+import java.net.JarURLConnection;
+import java.net.URISyntaxException;
+import java.net.URL;
+import java.nio.file.FileSystems;
+import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.extension.RegisterExtension;
@@ -42,6 +52,9 @@ abstract class ClientTestBase {
   static final String NEAREST_MODEL = "@e[type=!minecraft:player,distance=..32,limit=1]";
   static final String LITTLE_EXPLORER = "easy_model_entities_examples:entity/little_explorer";
   static final String CORAL_DRIFTER = "easy_model_entities_examples:entity/coral_drifter";
+  static final String TEST_NAMESPACE = "easy_model_entities_client_test:";
+  static final String PATCHWORK_TRAVELLER = TEST_NAMESPACE + "entity/patchwork_traveller";
+  static final String PATCHWORK_TRAVELLER_GLOWING_LAMP = PATCHWORK_TRAVELLER + "_glowing_lamp";
   static final int PLATFORM_Y = 100;
   static final double MODEL_Y = PLATFORM_Y + 1;
   static final double MODEL_X = 0.5;
@@ -52,12 +65,17 @@ abstract class ClientTestBase {
   static final long MIDNIGHT_DAY_TIME = 18000;
 
   private static final String SUITE_NAME = "Easy Model Entities";
+  private static final String TEST_MODELS_PACK = "/patchwork_traveller_pack";
+  private static final String SEPARATE_TEXTURES_PACK = "/separate_textures_pack";
+  private static final String PACK_ID_PREFIX = "file";
+  private static final Duration RELOAD_TIMEOUT = Duration.ofSeconds(60);
+  private static final Duration MOTION_TIMEOUT = Duration.ofSeconds(3);
   private static final TestArea VIEWING_PLATFORM =
       TestArea.between(-4, PLATFORM_Y, -1, 5, PLATFORM_Y, 8);
   private static final float VIEW_PITCH = 20.0f;
   private static final int BELOW_WORLD_Y = -200;
   private static final int PIXEL_TOLERANCE = 8;
-  private static final int MODEL_AREA_X = 240;
+  private static final int MODEL_AREA_X = 176;
   private static final int MODEL_AREA_Y = 40;
   private static final int MODEL_AREA_WIDTH = 160;
   private static final int MODEL_AREA_HEIGHT = 220;
@@ -65,7 +83,11 @@ abstract class ClientTestBase {
       CompareOptions.DEFAULT
           .withTolerance(PIXEL_TOLERANCE)
           .withRegion(MODEL_AREA_X, MODEL_AREA_Y, MODEL_AREA_WIDTH, MODEL_AREA_HEIGHT);
-  private static final int LEGS_AREA_X = 280;
+  private static final int ABOVE_ARMS_AREA_HEIGHT = 150;
+  private static final CompareOptions ABOVE_ARMS_AREA_COMPARE =
+      CompareOptions.DEFAULT.withRegion(
+          MODEL_AREA_X, MODEL_AREA_Y, MODEL_AREA_WIDTH, ABOVE_ARMS_AREA_HEIGHT);
+  private static final int LEGS_AREA_X = 216;
   private static final int LEGS_AREA_Y = 182;
   private static final int LEGS_AREA_WIDTH = 80;
   private static final int LEGS_AREA_HEIGHT = 50;
@@ -77,11 +99,64 @@ abstract class ClientTestBase {
   private static GameClientBuilder configureLaunch(GameClientBuilder builder) {
     return builder
         .withSuiteName(SUITE_NAME)
-        .withWindowSize(1280, 720)
+        .withWindowSize(1024, 720)
         .withGuiScale(2)
         .withAllowedCommands("easy_model_entities", "kill", "damage", "tp", "data")
+        .withResourcePack(testResource(TEST_MODELS_PACK))
+        .withResourcePack(testResource(SEPARATE_TEXTURES_PACK))
         .withWorld()
         .withLayoutChecksOnScreenshot();
+  }
+
+  private static Path testResource(String name) {
+    try {
+      URL resource = ClientTestBase.class.getResource(name);
+      if (resource.openConnection() instanceof JarURLConnection testJar) {
+        Path jarFile = Path.of(testJar.getJarFileURL().toURI());
+        return FileSystems.newFileSystem(jarFile).getPath(name);
+      }
+
+      return Path.of(resource.toURI());
+    } catch (IOException | URISyntaxException e) {
+      throw new IllegalStateException("Invalid path of test resource " + name, e);
+    }
+  }
+
+  static void selectTestModels() {
+    setPackSelected(TEST_MODELS_PACK, true);
+  }
+
+  static void keepTexturesSeparate(boolean separate) {
+    setPackSelected(SEPARATE_TEXTURES_PACK, separate);
+  }
+
+  private static void setPackSelected(String pack, boolean selected) {
+    String packId = PACK_ID_PREFIX + pack;
+    List<String> packs = new ArrayList<>(client.resources().packsGet().selected());
+    if (packs.contains(packId) == selected) {
+      return;
+    }
+
+    if (selected) {
+      packs.add(packId);
+    } else {
+      packs.remove(packId);
+    }
+    client.resources().packsSelect(Parameters.EMPTY.withStrings("packs", packs));
+    client.resources().reload();
+    client.await(RELOAD_TIMEOUT, Until.resourcesLoaded());
+  }
+
+  static void showWalkingPose(String renderProfileId) {
+    client.runCommand(
+        "data merge entity "
+            + NEAREST_MODEL
+            + " {ProfileId:\""
+            + renderProfileId
+            + "\",Version:\"\",BodyType:\"biped\"}");
+    client.runCommand(
+        "data merge entity " + NEAREST_MODEL + " {RenderProfileId:\"" + renderProfileId + "\"}");
+    holdLastFrameOf("walk");
   }
 
   static void buildPlatform() {
@@ -132,14 +207,39 @@ abstract class ClientTestBase {
     return client.compare(baselineFrameId, LEGS_AREA_COMPARE).comparison().changedPixels();
   }
 
+  static long changedPixelsAboveArmsSince(String baselineFrameId, int pixelTolerance) {
+    return client
+        .compare(baselineFrameId, ABOVE_ARMS_AREA_COMPARE.withTolerance(pixelTolerance))
+        .comparison()
+        .changedPixels();
+  }
+
   static CaptureComparison awaitChangedPixelsSince(
       String baselineFrameId, long minimumChangedPixels, Duration timeout) {
-    double minimumChangedRatio =
-        minimumChangedPixels / (double) (MODEL_AREA_WIDTH * MODEL_AREA_HEIGHT);
+    return awaitChangedPixelsSince(
+        baselineFrameId, MODEL_AREA_COMPARE, minimumChangedPixels, timeout);
+  }
+
+  static CaptureComparison awaitModelMotion(long minimumChangedPixels) {
+    return awaitChangedPixelsSince(
+        client.retainFrame(), MODEL_AREA_COMPARE, minimumChangedPixels, MOTION_TIMEOUT);
+  }
+
+  static CaptureComparison awaitLegMotion(long minimumChangedPixels) {
+    return awaitChangedPixelsSince(
+        client.retainFrame(), LEGS_AREA_COMPARE, minimumChangedPixels, MOTION_TIMEOUT);
+  }
+
+  private static CaptureComparison awaitChangedPixelsSince(
+      String baselineFrameId,
+      CompareOptions areaCompare,
+      long minimumChangedPixels,
+      Duration timeout) {
+    CropRegion area = areaCompare.region().orElseThrow();
+    double minimumChangedRatio = minimumChangedPixels / (double) (area.width() * area.height());
     return client
         .compare(
-            baselineFrameId,
-            MODEL_AREA_COMPARE.withAwaitChangedRatioAbove(minimumChangedRatio, timeout))
+            baselineFrameId, areaCompare.withAwaitChangedRatioAbove(minimumChangedRatio, timeout))
         .comparison();
   }
 

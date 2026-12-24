@@ -1,6 +1,6 @@
 buildscript {
   String toolkitPluginModule = "client_runtime_interface_toolkit-gradle-plugin-${minecraft_version}"
-  String toolkitPluginVersion = '2.5.0'
+  String toolkitPluginVersion = '2.6.0'
   File toolkitPluginDirectory = new File(
       System.getProperty('maven.repo.local', "${System.getProperty('user.home')}/.m2/repository"),
       "de/markusbordihn/clientruntimeinterfacetoolkit/${toolkitPluginModule}/${toolkitPluginVersion}")
@@ -80,6 +80,12 @@ subprojects {
       url = uri("https://www.cursemaven.com")
       content {
         includeGroup "curse.maven"
+      }
+    }
+    maven {
+      url = uri("https://maven.blamejared.com")
+      content {
+        includeGroup "mezz.jei"
       }
     }
   }
