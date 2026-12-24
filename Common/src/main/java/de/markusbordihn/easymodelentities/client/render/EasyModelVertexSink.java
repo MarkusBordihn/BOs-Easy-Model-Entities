@@ -21,36 +21,58 @@ package de.markusbordihn.easymodelentities.client.render;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.util.FastColor;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
 final class EasyModelVertexSink {
+
+  private static final int WHITE = 0xFFFFFF;
 
   private final VertexConsumer vertexConsumer;
   private final PoseStack poseStack;
   private final int packedLight;
   private final int packedOverlay;
-  private final int alpha;
+  private final int packedColor;
+  private final EasyModelTextureRegion textureRegion;
+  private final Vector3f normal = new Vector3f();
+  private Matrix4f pose;
 
   EasyModelVertexSink(
       VertexConsumer vertexConsumer,
       PoseStack poseStack,
       int packedLight,
       int packedOverlay,
-      int alpha) {
+      int alpha,
+      EasyModelTextureRegion textureRegion) {
     this.vertexConsumer = vertexConsumer;
     this.poseStack = poseStack;
     this.packedLight = packedLight;
     this.packedOverlay = packedOverlay;
-    this.alpha = alpha;
+    this.packedColor = FastColor.ARGB32.color(alpha, WHITE);
+    this.textureRegion = textureRegion;
   }
 
-  void vertex(
-      float x, float y, float z, float u, float v, float normalX, float normalY, float normalZ) {
-    PoseStack.Pose pose = this.poseStack.last();
-    this.vertexConsumer.addVertex(pose.pose(), x, y, z);
-    this.vertexConsumer.setColor(255, 255, 255, this.alpha);
-    this.vertexConsumer.setUv(u, v);
-    this.vertexConsumer.setOverlay(this.packedOverlay);
-    this.vertexConsumer.setLight(this.packedLight);
-    this.vertexConsumer.setNormal(pose, normalX, normalY, normalZ);
+  void beginCube() {
+    this.pose = this.poseStack.last().pose();
+  }
+
+  void beginFace(float x, float y, float z) {
+    this.poseStack.last().transformNormal(x, y, z, this.normal);
+  }
+
+  void vertex(float x, float y, float z, float u, float v) {
+    this.vertexConsumer.addVertex(
+        this.pose.m00() * x + this.pose.m10() * y + this.pose.m20() * z + this.pose.m30(),
+        this.pose.m01() * x + this.pose.m11() * y + this.pose.m21() * z + this.pose.m31(),
+        this.pose.m02() * x + this.pose.m12() * y + this.pose.m22() * z + this.pose.m32(),
+        this.packedColor,
+        this.textureRegion.uOffset() + u * this.textureRegion.uScale(),
+        this.textureRegion.vOffset() + v * this.textureRegion.vScale(),
+        this.packedOverlay,
+        this.packedLight,
+        this.normal.x(),
+        this.normal.y(),
+        this.normal.z());
   }
 }

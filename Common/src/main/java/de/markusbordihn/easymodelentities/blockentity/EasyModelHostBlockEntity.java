@@ -23,6 +23,7 @@ import de.markusbordihn.easymodelentities.api.EasyModelRenderable;
 import de.markusbordihn.easymodelentities.api.data.EasyModelAnimationSetting;
 import de.markusbordihn.easymodelentities.api.data.EasyModelDisplaySettings;
 import de.markusbordihn.easymodelentities.api.data.EasyModelTextureSetting;
+import de.markusbordihn.easymodelentities.client.render.EasyModelBlockEntityRenderBackend;
 import de.markusbordihn.easymodelentities.data.profile.EasyModelEntityProfile;
 import de.markusbordihn.easymodelentities.data.profile.ModelBodyType;
 import de.markusbordihn.easymodelentities.data.profile.ModelType;
@@ -49,6 +50,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 
 public abstract class EasyModelHostBlockEntity extends BlockEntity implements EasyModelRenderable {
 
@@ -313,6 +315,14 @@ public abstract class EasyModelHostBlockEntity extends BlockEntity implements Ea
     return this.runtimeContract;
   }
 
+  public AABB getRenderBoundingBox() {
+    if (this.level == null || !this.level.isClientSide) {
+      return new AABB(this.worldPosition);
+    }
+
+    return EasyModelBlockEntityRenderBackend.renderBounds(this);
+  }
+
   protected EasyModelRuntimeContract fallbackRuntimeContract(
       ResourceLocation profileId, EasyModelAnimationSetting animation) {
     ResourceLocation fallbackProfileId =
@@ -334,10 +344,30 @@ public abstract class EasyModelHostBlockEntity extends BlockEntity implements Ea
   }
 
   protected void applyRuntimeContract(EasyModelRuntimeContract contract, boolean sync) {
+    EasyModelRuntimeContract previousContract = this.runtimeContract;
     this.runtimeContract = Objects.requireNonNull(contract, "contract");
     this.setChanged();
     if (sync) {
       this.syncBlockEntity();
+    }
+    if (!rendersSameModel(previousContract, contract)) {
+      this.rebuildClientSection();
+    }
+  }
+
+  private static boolean rendersSameModel(
+      EasyModelRuntimeContract first, EasyModelRuntimeContract second) {
+    return first.renderProfileId().equals(second.renderProfileId())
+        && first.version().equals(second.version())
+        && first.bodyType() == second.bodyType()
+        && first.width() == second.width()
+        && first.height() == second.height();
+  }
+
+  private void rebuildClientSection() {
+    if (this.level != null && this.level.isClientSide) {
+      BlockState blockState = this.getBlockState();
+      this.level.sendBlockUpdated(this.worldPosition, blockState, blockState, Block.UPDATE_CLIENTS);
     }
   }
 

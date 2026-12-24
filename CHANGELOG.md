@@ -5,6 +5,18 @@
 This change log includes the summarized changes. For the full changelog, please go to
 the [GitHub History][history] instead.
 
+### 2.8.0
+
+- Fixed faded block models looking too solid on Fabric because they were drawn twice.
+- Fixed tall block models disappearing on Forge and NeoForge when only their top is on the screen.
+- Fixed JEI showing only one spawn item instead of one per model.
+- Fixed wings flapping the wrong way when `left_wing` sits on the same side as `left_arm`.
+- Fixed the swapped arms and wings of the skybound wanderer example.
+- Added `add_ons` to the render profile to combine a base model with parts from other models.
+- Added `texture_blends` to the render profile for glowing or translucent textures.
+- Added the patchwork traveller example with a gear add-on and a glowing lamp.
+- Improved the frame rate with many models, also by merging the textures of a model into one.
+
 ### 2.7.0
 
 - Fixed amphibious models drowning when they stay underwater.

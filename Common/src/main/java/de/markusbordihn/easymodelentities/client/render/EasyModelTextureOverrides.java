@@ -20,6 +20,7 @@
 package de.markusbordihn.easymodelentities.client.render;
 
 import de.markusbordihn.easymodelentities.Constants;
+import de.markusbordihn.easymodelentities.api.data.EasyModelTextureBlend;
 import de.markusbordihn.easymodelentities.api.data.EasyModelTextureSetting;
 import de.markusbordihn.easymodelentities.api.data.EasyModelTextureSlot;
 import de.markusbordihn.easymodelentities.data.render.EasyModelRenderState;
@@ -99,7 +100,11 @@ public final class EasyModelTextureOverrides {
   private static OverrideKey keyOf(
       EasyModelRenderState renderState, EasyModelTextureSetting textureSetting) {
     return new OverrideKey(
-        renderState.bakedModel().modelId(), renderState.texture(), textureSetting);
+        renderState.bakedModel().modelId(),
+        renderState.texture(),
+        renderState.textures(),
+        renderState.textureBlends(),
+        textureSetting);
   }
 
   public static void clear() {
@@ -127,7 +132,7 @@ public final class EasyModelTextureOverrides {
       EasyModelRenderState renderState, EasyModelTextureSetting textureSetting) {
     return renderState != null
         && textureSetting != null
-        && !textureSetting.isEmpty()
+        && (!textureSetting.isEmpty() || !renderState.textureBlends().isEmpty())
         && !renderState.fallbackModel()
         && !renderState.fallbackTexture();
   }
@@ -136,7 +141,7 @@ public final class EasyModelTextureOverrides {
       EasyModelRenderState renderState,
       EasyModelTextureSetting textureSetting,
       ResourceManager resourceManager) {
-    Map<Integer, EasyModelTextureSlot> overrides = new LinkedHashMap<>();
+    Map<Integer, EasyModelTextureSlot> overrides = profileBlends(renderState);
     for (Map.Entry<String, EasyModelTextureSlot> entry : textureSetting.slots().entrySet()) {
       int textureIndex = textureIndex(renderState, entry.getKey());
       if (textureIndex < 0) {
@@ -161,6 +166,10 @@ public final class EasyModelTextureOverrides {
           textureSlot = EasyModelTextureSlot.of(textureSlot.blend());
         }
       }
+      EasyModelTextureSlot profileSlot = overrides.get(textureIndex);
+      if (profileSlot != null && textureSlot.blend() == EasyModelTextureBlend.DEFAULT) {
+        textureSlot = textureSlot.withBlend(profileSlot.blend());
+      }
       if (textureSlot.isEmpty()) {
         continue;
       }
@@ -168,6 +177,28 @@ public final class EasyModelTextureOverrides {
     }
 
     return overrides;
+  }
+
+  private static Map<Integer, EasyModelTextureSlot> profileBlends(
+      EasyModelRenderState renderState) {
+    Map<Integer, EasyModelTextureSlot> profileBlends = new LinkedHashMap<>();
+    renderState
+        .textureBlends()
+        .forEach(
+            (slot, blend) -> {
+              int textureIndex = textureIndex(renderState, slot);
+              if (textureIndex < 0) {
+                log.warn(
+                    "Ignoring texture blend {} for unknown slot {} of model {}.",
+                    blend.getSerializedName(),
+                    slot,
+                    renderState.bakedModel().modelId());
+                return;
+              }
+
+              profileBlends.put(textureIndex, EasyModelTextureSlot.of(blend));
+            });
+    return profileBlends;
   }
 
   private static Optional<ModelRenderProfileValidationIssue> validateTexture(
@@ -212,5 +243,9 @@ public final class EasyModelTextureOverrides {
   }
 
   private record OverrideKey(
-      ResourceLocation modelId, ResourceLocation baseTexture, EasyModelTextureSetting setting) {}
+      ResourceLocation modelId,
+      ResourceLocation baseTexture,
+      Map<Integer, ResourceLocation> textures,
+      Map<String, EasyModelTextureBlend> profileBlends,
+      EasyModelTextureSetting setting) {}
 }

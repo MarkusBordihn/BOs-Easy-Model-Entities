@@ -1,0 +1,6 @@
+{
+  "pack": {
+    "pack_format": 34,
+    "description": "Keeps the example textures separate in the Easy Model Entities client tests"
+  }
+}

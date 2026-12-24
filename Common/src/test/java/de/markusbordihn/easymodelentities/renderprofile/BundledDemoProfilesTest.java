@@ -25,6 +25,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import de.markusbordihn.easymodelentities.data.model.bake.ModelBakeResult;
 import de.markusbordihn.easymodelentities.data.profile.EasyModelEntityProfile;
 import de.markusbordihn.easymodelentities.data.profile.ModelBodyType;
@@ -80,6 +83,7 @@ class BundledDemoProfilesTest {
           new Demo("block_entity/shrine", ModelBodyType.STATIC),
           new Demo("block_entity/scarecrow", ModelBodyType.STATIC),
           new Demo("entity/acorn_trotter", ModelBodyType.QUADRUPED),
+          new Demo("entity/patchwork_traveller", ModelBodyType.BIPED),
           new Demo("block_entity/music_box", ModelBodyType.STATIC));
 
   private static void assertDemo(String path, ModelBodyType bodyType) throws Exception {
@@ -213,6 +217,66 @@ class BundledDemoProfilesTest {
             2, exampleTexture("scarecrow_body")),
         bakeResult.bakedModel().textures());
     assertEquals(List.of(), bakeResult.validationIssues());
+  }
+
+  @Test
+  @DisplayName("The patchwork traveller wears its gear add-on with all five textures")
+  void patchworkTravellerWearsItsGear() throws Exception {
+    EasyModelRenderProfile renderProfile =
+        parseRenderProfile(
+            ResourceLocation.fromNamespaceAndPath(
+                EXAMPLES_NAMESPACE, "entity/patchwork_traveller"));
+    ModelBakeResult bakeResult =
+        ModelBakeService.createDefault().bake(renderProfile, bundledResourceManager());
+
+    assertEquals(
+        Set.of(
+            exampleTexture("patchwork_traveller_skin"),
+            exampleTexture("patchwork_traveller_coat"),
+            exampleTexture("patchwork_traveller_bag"),
+            exampleTexture("patchwork_traveller_hat"),
+            exampleTexture("patchwork_traveller_lamp")),
+        Set.copyOf(bakeResult.bakedModel().textures().values()));
+    assertEquals(List.of(), bakeResult.validationIssues());
+  }
+
+  @Test
+  @DisplayName("The patchwork traveller swings its lamp and bag, which belong to the add-on")
+  void patchworkTravellerSwingsItsGear() throws Exception {
+    EasyModelRenderProfile renderProfile =
+        parseRenderProfile(
+            ResourceLocation.fromNamespaceAndPath(
+                EXAMPLES_NAMESPACE, "entity/patchwork_traveller"));
+    ModelBakeResult bakeResult =
+        ModelBakeService.createDefault().bake(renderProfile, bundledResourceManager());
+
+    assertTrue(
+        bakeResult
+            .bakedModel()
+            .animations()
+            .get("walk")
+            .boneTracks()
+            .keySet()
+            .containsAll(Set.of("left_leg", "right_leg", "lamp", "bag")));
+  }
+
+  @Test
+  @DisplayName("Every bundled example model names its author")
+  void bundledModelsNameTheirAuthor() throws Exception {
+    Path modelsFolder =
+        Path.of(
+            BundledDemoProfilesTest.class
+                .getClassLoader()
+                .getResource("assets/" + EXAMPLES_NAMESPACE + "/easy_model_entities/models")
+                .toURI());
+    try (Stream<Path> files = Files.walk(modelsFolder)) {
+      for (Path model : files.filter(file -> file.toString().endsWith(".bbmodel")).toList()) {
+        JsonElement credit =
+            JsonParser.parseString(Files.readString(model)).getAsJsonObject().get("credit");
+        assertEquals(
+            new JsonPrimitive("Markus Bordihn"), credit, modelsFolder.relativize(model).toString());
+      }
+    }
   }
 
   @Test

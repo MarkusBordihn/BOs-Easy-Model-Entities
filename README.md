@@ -122,6 +122,10 @@ assets/<namespace>/textures/block/<texture>.png
 
 See the [Pack Usage wiki page](wiki/User-Guide.md) for the full structure.
 
+Render profiles can also combine a base model with parts from other models (`add_ons`) and make
+textures glow or translucent (`texture_blends`). Both are explained in the
+[Profile Reference wiki page](wiki/Profile-Reference.md).
+
 ## Developer Integration
 
 Mods can integrate EME into their own renderers by implementing

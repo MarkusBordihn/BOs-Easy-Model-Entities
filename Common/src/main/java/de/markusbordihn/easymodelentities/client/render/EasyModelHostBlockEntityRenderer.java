@@ -31,6 +31,7 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 
 public class EasyModelHostBlockEntityRenderer<T extends EasyModelHostBlockEntity>
     implements BlockEntityRenderer<T> {
@@ -50,6 +51,10 @@ public class EasyModelHostBlockEntityRenderer<T extends EasyModelHostBlockEntity
       MultiBufferSource bufferSource,
       int packedLight,
       int packedOverlay) {
+    if (EasyModelBlockEntityWorldPass.isAlreadyDrawn(blockEntity)) {
+      return;
+    }
+
     EasyModelRenderState renderState =
         EasyModelBlockEntityRenderBackend.resolveRenderState(
             blockEntity.getEasyModelRuntimeContract());
@@ -83,6 +88,14 @@ public class EasyModelHostBlockEntityRenderer<T extends EasyModelHostBlockEntity
 
   @Override
   public boolean shouldRenderOffScreen(T blockEntity) {
-    return true;
+    return !EasyModelCullingBounds.staysInsideSection(
+        blockEntity.getBlockPos(),
+        EasyModelBlockEntityRenderBackend.resolveRenderState(
+            blockEntity.getEasyModelRuntimeContract()));
+  }
+
+  // Overrides IBlockEntityRendererExtension, which Common cannot see; NeoForge culls with this box.
+  public AABB getRenderBoundingBox(T blockEntity) {
+    return EasyModelBlockEntityRenderBackend.renderBounds(blockEntity);
   }
 }

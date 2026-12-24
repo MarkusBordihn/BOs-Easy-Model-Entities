@@ -49,7 +49,9 @@ sourceSets.main.resources { srcDir 'src/generated/resources' }
 dependencies {
   implementation "net.neoforged:neoforge:${project.neoforge_version}"
   compileOnly project(":Common")
+  compileOnly "mezz.jei:jei-${project.minecraft_version}-common-api:${project.jei_version}"
 
+  testImplementation "mezz.jei:jei-${project.minecraft_version}-common-api:${project.jei_version}"
   testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
   testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }

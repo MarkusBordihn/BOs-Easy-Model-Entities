@@ -27,6 +27,8 @@ import com.google.gson.JsonParser;
 import com.google.gson.annotations.SerializedName;
 import de.markusbordihn.easymodelentities.Constants;
 import de.markusbordihn.easymodelentities.api.data.EasyModelDisplaySettings;
+import de.markusbordihn.easymodelentities.api.data.EasyModelTextureBlend;
+import de.markusbordihn.easymodelentities.api.data.EasyModelTextureSetting;
 import de.markusbordihn.easymodelentities.data.model.ModelAnimationClips;
 import de.markusbordihn.easymodelentities.data.model.Vec3f;
 import de.markusbordihn.easymodelentities.data.profile.ModelBodyType;
@@ -60,6 +62,8 @@ public final class ModelRenderProfileParser {
   private static final String MODEL_FIELD = "model";
   private static final String TEXTURE_FIELD = "texture";
   private static final String TEXTURES_FIELD = "textures";
+  private static final String TEXTURE_BLENDS_FIELD = "texture_blends";
+  private static final String ADD_ONS_FIELD = "add_ons";
   private static final String RENDERING_FIELD = "rendering";
   private static final String SCALE_FIELD = "scale";
   private static final String SHADOW_RADIUS_FIELD = "shadow_radius";
@@ -111,9 +115,12 @@ public final class ModelRenderProfileParser {
           MODEL_FIELD,
           TEXTURE_FIELD,
           TEXTURES_FIELD,
+          TEXTURE_BLENDS_FIELD,
+          ADD_ONS_FIELD,
           RENDERING_FIELD,
           ANIMATION_FIELD,
           SHOULDER_FIELD);
+  private static final Set<String> ADD_ON_FIELDS = Set.of(MODEL_FIELD, TEXTURES_FIELD);
   private static final Set<String> RENDERING_FIELDS =
       Set.of(
           SCALE_FIELD,
@@ -231,10 +238,13 @@ public final class ModelRenderProfileParser {
     ResourceLocation explicitTexture =
         parseOptionalResourceLocation(rawProfile.texture, null, TEXTURE_FIELD, issues);
     Map<Integer, ResourceLocation> textures =
-        new LinkedHashMap<>(parseTextures(rawProfile.textures, issues));
+        new LinkedHashMap<>(parseTextures(rawProfile.textures, TEXTURES_FIELD, issues));
     if (explicitTexture != null) {
       textures.putIfAbsent(0, explicitTexture);
     }
+    Map<String, EasyModelTextureBlend> textureBlends =
+        parseTextureBlends(rawProfile.textureBlends, issues);
+    List<ModelAddOn> addOns = parseOptionalAddOns(rawProfile.addOns, issues);
     ModelRenderSettings renderSettings =
         parseRenderSettings(rawProfile.rendering, resolvedPresetType, issues);
     ModelAnimationSettings animationSettings =
@@ -254,7 +264,108 @@ public final class ModelRenderProfileParser {
         shoulderSettings,
         ModelRenderProfileStatus.statusForIssues(issues),
         issues,
-        assetFingerprint);
+        assetFingerprint,
+        addOns,
+        textureBlends);
+  }
+
+  private static Map<String, EasyModelTextureBlend> parseTextureBlends(
+      JsonElement value, List<ModelRenderProfileValidationIssue> issues) {
+    if (value == null || value.isJsonNull()) {
+      return Map.of();
+    }
+    if (!value.isJsonObject()) {
+      addIssue(
+          issues,
+          ModelRenderProfileStatus.ACTIVE,
+          TEXTURE_BLENDS_FIELD,
+          "Field " + TEXTURE_BLENDS_FIELD + " must be an object.");
+      return Map.of();
+    }
+
+    Map<String, EasyModelTextureBlend> textureBlends = new LinkedHashMap<>();
+    for (Map.Entry<String, JsonElement> entry : value.getAsJsonObject().entrySet()) {
+      String field = TEXTURE_BLENDS_FIELD + "." + entry.getKey();
+      Optional<String> slot = EasyModelTextureSetting.normalizeSlot(entry.getKey());
+      if (slot.isEmpty()) {
+        addIssue(
+            issues,
+            ModelRenderProfileStatus.ACTIVE,
+            field,
+            "Invalid texture slot " + entry.getKey() + ".");
+        continue;
+      }
+      String blendName =
+          optionalString(entry.getValue(), null, field, issues, ModelRenderProfileStatus.ACTIVE);
+      if (blendName == null) {
+        continue;
+      }
+
+      EasyModelTextureBlend.parse(blendName)
+          .ifPresentOrElse(
+              blend -> textureBlends.put(slot.get(), blend),
+              () ->
+                  addIssue(
+                      issues,
+                      ModelRenderProfileStatus.ACTIVE,
+                      field,
+                      "Unsupported texture blend " + blendName + "."));
+    }
+    return textureBlends;
+  }
+
+  private static List<ModelAddOn> parseOptionalAddOns(
+      JsonElement value, List<ModelRenderProfileValidationIssue> issues) {
+    List<ModelRenderProfileValidationIssue> addOnIssues = new ArrayList<>();
+    List<ModelAddOn> addOns = parseAddOns(value, addOnIssues);
+    for (ModelRenderProfileValidationIssue issue : addOnIssues) {
+      addIssue(issues, ModelRenderProfileStatus.ACTIVE, issue.field(), issue.message());
+    }
+    return addOns;
+  }
+
+  private static List<ModelAddOn> parseAddOns(
+      JsonElement value, List<ModelRenderProfileValidationIssue> issues) {
+    if (value == null || value.isJsonNull()) {
+      return List.of();
+    }
+    if (!value.isJsonArray()) {
+      addIssue(
+          issues,
+          ModelRenderProfileStatus.INVALID_RENDER_SETTINGS,
+          ADD_ONS_FIELD,
+          "Field " + ADD_ONS_FIELD + " must be an array.");
+      return List.of();
+    }
+
+    List<ModelAddOn> addOns = new ArrayList<>();
+    for (int i = 0; i < value.getAsJsonArray().size(); i++) {
+      String field = ADD_ONS_FIELD + "." + i;
+      JsonElement addOnElement = value.getAsJsonArray().get(i);
+      if (!addOnElement.isJsonObject()) {
+        addIssue(
+            issues,
+            ModelRenderProfileStatus.INVALID_RENDER_SETTINGS,
+            field,
+            "Field " + field + " must be an object.");
+        continue;
+      }
+
+      reportUnknownFields(addOnElement, field + ".", ADD_ON_FIELDS, issues);
+      JsonObject addOn = addOnElement.getAsJsonObject();
+      String modelField = field + "." + MODEL_FIELD;
+      if (requiredString(addOn.get(MODEL_FIELD), modelField, issues) == null) {
+        continue;
+      }
+      ResourceLocation model =
+          parseOptionalResourceLocation(addOn.get(MODEL_FIELD), null, modelField, issues);
+      Map<Integer, ResourceLocation> textures =
+          parseTextures(addOn.get(TEXTURES_FIELD), field + "." + TEXTURES_FIELD, issues);
+      if (model != null) {
+        addOns.add(new ModelAddOn(model, textures));
+      }
+    }
+    return addOns;
   }
 
   private static ModelRenderSettings parseRenderSettings(
@@ -714,7 +825,7 @@ public final class ModelRenderProfileParser {
   }
 
   private static Map<Integer, ResourceLocation> parseTextures(
-      JsonElement value, List<ModelRenderProfileValidationIssue> issues) {
+      JsonElement value, String texturesField, List<ModelRenderProfileValidationIssue> issues) {
     if (value == null || value.isJsonNull()) {
       return Map.of();
     }
@@ -722,14 +833,14 @@ public final class ModelRenderProfileParser {
       addIssue(
           issues,
           ModelRenderProfileStatus.INVALID_RESOURCE_LOCATION,
-          TEXTURES_FIELD,
-          "Field " + TEXTURES_FIELD + " must be an object.");
+          texturesField,
+          "Field " + texturesField + " must be an object.");
       return Map.of();
     }
 
     Map<Integer, ResourceLocation> textures = new LinkedHashMap<>();
     for (Map.Entry<String, JsonElement> entry : value.getAsJsonObject().entrySet()) {
-      String field = TEXTURES_FIELD + "." + entry.getKey();
+      String field = texturesField + "." + entry.getKey();
       int index;
       try {
         index = Integer.parseInt(entry.getKey().trim());
@@ -860,6 +971,12 @@ public final class ModelRenderProfileParser {
 
     @SerializedName(TEXTURES_FIELD)
     JsonElement textures;
+
+    @SerializedName(TEXTURE_BLENDS_FIELD)
+    JsonElement textureBlends;
+
+    @SerializedName(ADD_ONS_FIELD)
+    JsonElement addOns;
 
     @SerializedName(RENDERING_FIELD)
     JsonElement rendering;

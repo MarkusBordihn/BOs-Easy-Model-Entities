@@ -28,7 +28,8 @@ public record ModelAnimationClip(
     float length,
     boolean loop,
     float framesPerSecond,
-    Map<String, ModelAnimationBoneTrack> boneTracks) {
+    Map<String, ModelAnimationBoneTrack> boneTracks,
+    ModelAnimationFamily family) {
 
   private static final float TICKS_PER_SECOND = 20.0f;
 
@@ -44,6 +45,16 @@ public record ModelAnimationClip(
       throw new IllegalArgumentException("Frames per second must be a finite non-negative value.");
     }
     boneTracks = Map.copyOf(Objects.requireNonNull(boneTracks, "boneTracks"));
+    family = ModelAnimationClips.familyOf(ModelAnimationClips.baseName(name));
+  }
+
+  public ModelAnimationClip(
+      String name,
+      float length,
+      boolean loop,
+      float framesPerSecond,
+      Map<String, ModelAnimationBoneTrack> boneTracks) {
+    this(name, length, loop, framesPerSecond, boneTracks, null);
   }
 
   public ModelAnimationClip(

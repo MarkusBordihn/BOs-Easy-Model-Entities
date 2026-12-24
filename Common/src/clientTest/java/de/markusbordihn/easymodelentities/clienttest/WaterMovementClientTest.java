@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.markusbordihn.clientruntimeinterfacetoolkit.testrunner.Until;
 import de.markusbordihn.clientruntimeinterfacetoolkit.testrunner.data.TestArea;
+import de.markusbordihn.clientruntimeinterfacetoolkit.testrunner.data.api.CaptureComparison;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -39,7 +40,6 @@ class WaterMovementClientTest extends ClientTestBase {
   private static final int WATER_PIXEL_TOLERANCE = 24;
   private static final double CLOSE_UP_DISTANCE = 2.0;
   private static final float CLOSE_UP_PITCH = 35.0f;
-  private static final long FLOP_SAMPLE_TICKS = 3;
 
   private static void viewModelCloseUp() {
     client.teleport(MODEL_X, MODEL_Y, MODEL_Z - CLOSE_UP_DISTANCE, 0, CLOSE_UP_PITCH);
@@ -77,13 +77,14 @@ class WaterMovementClientTest extends ClientTestBase {
   void strandedAquaticModelFlopsOnLand() {
     buildPlatform();
     summonFrozenModel(CORAL_DRIFTER, MODEL_X, MODEL_Y, MODEL_Z);
+    holdLastFrameOf("swim");
     viewModelCloseUp();
     client.saveScreenshot("coral_drifter_on_land");
 
-    String strandedFrame = client.retainFrame();
-    client.await(Until.ticksElapsed(FLOP_SAMPLE_TICKS));
-    long changedPixels = changedPixelsSince(strandedFrame);
+    CaptureComparison comparison = awaitModelMotion(FLOPPING_PIXELS);
 
-    assertTrue(changedPixels > FLOPPING_PIXELS, "stranded model does not flop: " + changedPixels);
+    assertTrue(
+        comparison.ratioReached().orElse(false),
+        "stranded model does not flop: " + comparison.changedPixels());
   }
 }
