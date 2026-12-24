@@ -20,6 +20,7 @@
 package de.markusbordihn.easymodelentities.data.render;
 
 import de.markusbordihn.easymodelentities.api.data.EasyModelDisplaySettings;
+import de.markusbordihn.easymodelentities.api.data.EasyModelTextureBlend;
 import de.markusbordihn.easymodelentities.data.model.Vec3f;
 import de.markusbordihn.easymodelentities.data.model.bake.BakedModel;
 import de.markusbordihn.easymodelentities.data.profile.ModelBodyType;
@@ -44,7 +45,8 @@ public record EasyModelRenderState(
     boolean fallbackModel,
     boolean fallbackTexture,
     List<ModelRenderProfileValidationIssue> validationIssues,
-    float opacity) {
+    float opacity,
+    Map<String, EasyModelTextureBlend> textureBlends) {
 
   public EasyModelRenderState {
     Objects.requireNonNull(bakedModel, "bakedModel");
@@ -61,6 +63,7 @@ public record EasyModelRenderState(
     }
     textures = Map.copyOf(Objects.requireNonNull(textures, "textures"));
     validationIssues = List.copyOf(Objects.requireNonNull(validationIssues, "validationIssues"));
+    textureBlends = Map.copyOf(Objects.requireNonNull(textureBlends, "textureBlends"));
   }
 
   public EasyModelRenderState(
@@ -87,7 +90,8 @@ public record EasyModelRenderState(
         fallbackModel,
         fallbackTexture,
         validationIssues,
-        EasyModelDisplaySettings.DEFAULT_OPACITY);
+        EasyModelDisplaySettings.DEFAULT_OPACITY,
+        Map.of());
   }
 
   public EasyModelRenderState(
@@ -118,7 +122,8 @@ public record EasyModelRenderState(
         fallbackModel,
         fallbackTexture,
         validationIssues,
-        EasyModelDisplaySettings.DEFAULT_OPACITY);
+        EasyModelDisplaySettings.DEFAULT_OPACITY,
+        Map.of());
   }
 
   private static void requirePositiveFinite(float value, String name) {

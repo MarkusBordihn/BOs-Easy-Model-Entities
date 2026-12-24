@@ -1,0 +1,22 @@
+{
+  "schema_version": "0.2.0",
+  "preset_type": "humanoid_wandering",
+  "version": "client-test-patchwork-traveller-v1",
+  "model": "easy_model_entities_client_test:easy_model_entities/models/patchwork_traveller",
+  "texture": "easy_model_entities_examples:textures/entity/patchwork_traveller_skin.png",
+  "textures": {
+    "1": "easy_model_entities_examples:textures/entity/patchwork_traveller_coat.png",
+    "2": "easy_model_entities_examples:textures/entity/patchwork_traveller_bag.png",
+    "3": "easy_model_entities_examples:textures/entity/patchwork_traveller_hat.png",
+    "4": "easy_model_entities_examples:textures/entity/patchwork_traveller_lamp.png"
+  },
+  "texture_blends": {
+    "patchwork_traveller_lamp": "emissive"
+  },
+  "animation": {
+    "idle_strength": 0.0
+  },
+  "rendering": {
+    "shadow_radius": 0.4
+  }
+}
