@@ -122,6 +122,10 @@ assets/<namespace>/textures/block/<texture>.png
 
 See the [Pack Usage wiki page](wiki/User-Guide.md) for the full structure.
 
+Render profiles can also combine a base model with parts from other models (`add_ons`) and make
+textures glow or translucent (`texture_blends`). Both are explained in the
+[Profile Reference wiki page](wiki/Profile-Reference.md).
+
 ## Developer Integration
 
 Mods can integrate EME into their own renderers by implementing
@@ -141,37 +145,23 @@ The client API can inspect and control the keyframe clips of an entity or block 
 ```java
 List<EasyModelAnimationInfo> animations = EasyModelEntitiesClientApi.listAnimations(profileId);
 
-EasyModelEntitiesClientApi.
+EasyModelEntitiesClientApi.playAnimation(entity, EasyModelAnimation.named("wave"));
 
-playAnimation(entity, EasyModelAnimation.named("wave"));
+EasyModelEntitiesClientApi.playAnimation(
+    entity,
+    EasyModelAnimation.named("wave"),
+    EasyModelAnimationPlaybackMode.LOOP,
+    EasyModelAnimationTransition.DEFAULT);
 
-  EasyModelEntitiesClientApi.
-
-playAnimation(
-  entity,
-  EasyModelAnimation.named("wave"),
-
-EasyModelAnimationPlaybackMode.LOOP,
-EasyModelAnimationTransition.DEFAULT);
-
-  EasyModelEntitiesClientApi.
-
-playAnimation(
-  entity,
-  EasyModelAnimation.named("wave"),
+EasyModelEntitiesClientApi.playAnimation(
+    entity,
+    EasyModelAnimation.named("wave"),
     EasyModelAnimationPlayback.DEFAULT
-      .
+        .withMode(EasyModelAnimationPlaybackMode.REPEAT)
+        .withRepeat(3),
+    EasyModelAnimationTransition.DEFAULT);
 
-withMode(EasyModelAnimationPlaybackMode.REPEAT)
-        .
-
-withRepeat(3),
-
-EasyModelAnimationTransition.DEFAULT);
-
-  EasyModelEntitiesClientApi.
-
-stopAnimation(entity);
+EasyModelEntitiesClientApi.stopAnimation(entity);
 ```
 
 `EasyModelAnimation` is a flat value type: use its constants for standard states,
@@ -213,7 +203,7 @@ See the [Developer Integration wiki page](wiki/Developer-Guide.md) for examples.
 
 ## Installation and Compatibility
 
-This branch targets **Minecraft 1.21.1** and provides loader-specific modules for **Fabric**,
+This branch targets **Minecraft 1.21.11** and provides loader-specific modules for **Fabric**,
 **Forge** and **NeoForge**.
 
 Install the matching loader build on both client and server when profiles, entities, or

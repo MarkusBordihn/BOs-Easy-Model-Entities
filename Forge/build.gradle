@@ -105,6 +105,7 @@ dependencies {
 
   // Include Common code
   compileOnly project(":Common")
+  compileOnly "mezz.jei:jei-${minecraft_version}-common-api:${jei_version}"
 
   // Hack fix for now, force jopt-simple to be exactly 5.0.4 because Mojang ships that version, but some transitive dependencies request 6.0+
   implementation('net.sf.jopt-simple:jopt-simple:5.0.4') { version { strictly '5.0.4' } }

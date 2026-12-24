@@ -1,0 +1,20 @@
+{
+  "schema_version": "0.2.0",
+  "preset_type": "humanoid_wandering",
+  "version": "demo-patchwork-traveller-v1",
+  "model": "easy_model_entities_examples:easy_model_entities/models/patchwork_traveller_body",
+  "add_ons": [
+    {
+      "model": "easy_model_entities_examples:easy_model_entities/models/patchwork_traveller_gear"
+    }
+  ],
+  "texture_blends": {
+    "patchwork_traveller_lamp": "emissive"
+  },
+  "animation": {
+    "idle_strength": 0.0
+  },
+  "rendering": {
+    "shadow_radius": 0.4
+  }
+}

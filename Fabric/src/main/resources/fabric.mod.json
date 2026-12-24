@@ -20,6 +20,9 @@
     "client": [
       "de.markusbordihn.easymodelentities.EasyModelEntitiesClient"
     ],
+    "jei_mod_plugin": [
+      "de.markusbordihn.easymodelentities.client.compat.jei.EasyModelJeiPlugin"
+    ],
     "fabric-gametest": [
       "de.markusbordihn.easymodelentities.gametest.SmokeTest",
       "de.markusbordihn.easymodelentities.gametest.EntityDataSerializerGameTest",

@@ -1,6 +1,9 @@
 {
   "pack": {
     "description": "Easy Model Entities Resources",
-    "pack_format": 15
+    "max_format": 94,
+    "min_format": 64,
+    "pack_format": 64,
+    "supported_formats": [64, 94]
   }
 }
