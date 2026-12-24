@@ -21,7 +21,6 @@ package de.markusbordihn.easymodelentities.client.render;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.math.Axis;
 import de.markusbordihn.easymodelentities.Constants;
 import de.markusbordihn.easymodelentities.api.client.EasyModelPartAnimator;
 import de.markusbordihn.easymodelentities.api.client.EasyModelPartPoseListener;
@@ -36,15 +35,14 @@ import de.markusbordihn.easymodelentities.api.data.client.EasyModelPartAnimation
 import de.markusbordihn.easymodelentities.api.data.client.EasyModelPartPose;
 import de.markusbordihn.easymodelentities.api.data.client.EasyModelPartTransform;
 import de.markusbordihn.easymodelentities.data.EasyModelApiMapper;
-import de.markusbordihn.easymodelentities.data.model.CubeFaceVisibility;
-import de.markusbordihn.easymodelentities.data.model.FaceUv;
 import de.markusbordihn.easymodelentities.data.model.ModelAnimationBoneTrack;
 import de.markusbordihn.easymodelentities.data.model.ModelAnimationClip;
 import de.markusbordihn.easymodelentities.data.model.ModelAnimationClips;
-import de.markusbordihn.easymodelentities.data.model.ModelCubeFace;
+import de.markusbordihn.easymodelentities.data.model.ModelAnimationFamily;
 import de.markusbordihn.easymodelentities.data.model.ModelPartType;
 import de.markusbordihn.easymodelentities.data.model.TextureRenderSides;
 import de.markusbordihn.easymodelentities.data.model.Vec3f;
+import de.markusbordihn.easymodelentities.data.model.bake.BakedCubeFaces;
 import de.markusbordihn.easymodelentities.data.model.bake.BakedModel;
 import de.markusbordihn.easymodelentities.data.model.bake.BakedModelCube;
 import de.markusbordihn.easymodelentities.data.model.bake.BakedModelPart;
@@ -55,6 +53,7 @@ import de.markusbordihn.easymodelentities.data.renderprofile.ModelGaitType;
 import de.markusbordihn.easymodelentities.event.EasyModelReloadDispatcher;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -72,6 +71,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 
 public final class EasyModelBakedModelRenderer {
 
@@ -832,14 +832,21 @@ public final class EasyModelBakedModelRenderer {
     int overriddenPackedLight = packedLightWithOverride(packedLight, lightLevel);
     EasyModelResolvedTextures resolvedTextures =
         EasyModelTextureOverrides.resolve(renderState, textureSetting);
+    EasyModelTextureAtlas textureAtlas =
+        EasyModelTextureAtlasCache.resolve(renderState, resolvedTextures);
+    Map<Integer, RenderType> renderTypes = new LinkedHashMap<>();
     for (int textureIndex : textureIndices(bakedModel)) {
-      Identifier texture = textureFor(resolvedTextures, renderState, textureIndex);
-      RenderType renderType =
+      renderTypes.put(
+          textureIndex,
           renderType(
-              texture,
-              resolvedTextures.blend(textureIndex),
-              cullBackfaces(bakedModel, textureIndex),
-              forceTranslucent);
+              bakedModel,
+              renderState,
+              resolvedTextures,
+              textureAtlas,
+              textureIndex,
+              forceTranslucent));
+    }
+    for (RenderType renderType : new LinkedHashSet<>(renderTypes.values())) {
       submitNodeCollector.submitCustomGeometry(
           poseStack,
           renderType,
@@ -859,7 +866,9 @@ public final class EasyModelBakedModelRenderer {
                 playbackFrame,
                 variantFrame,
                 innerStack,
-                renderTextureIndex -> renderTextureIndex == textureIndex ? vertexConsumer : null,
+                textureIndex ->
+                    renderTypes.get(textureIndex) == renderType ? vertexConsumer : null,
+                textureAtlas,
                 overriddenPackedLight,
                 packedOverlay,
                 alpha,
@@ -902,6 +911,22 @@ public final class EasyModelBakedModelRenderer {
       case DOUBLE -> false;
       case AUTO -> bakedModel.cullBackfaces();
     };
+  }
+
+  private static RenderType renderType(
+      BakedModel bakedModel,
+      EasyModelRenderState renderState,
+      EasyModelResolvedTextures resolvedTextures,
+      EasyModelTextureAtlas textureAtlas,
+      int textureIndex,
+      boolean forceTranslucent) {
+    return renderType(
+        textureAtlas.contains(textureIndex)
+            ? textureAtlas.texture()
+            : textureFor(resolvedTextures, renderState, textureIndex),
+        resolvedTextures.blend(textureIndex),
+        cullBackfaces(bakedModel, textureIndex),
+        forceTranslucent);
   }
 
   static RenderType renderType(
@@ -1126,6 +1151,7 @@ public final class EasyModelBakedModelRenderer {
         variantFrame,
         poseStack,
         bufferProvider,
+        EasyModelTextureAtlas.NONE,
         packedLight,
         packedOverlay,
         alpha,
@@ -1147,6 +1173,7 @@ public final class EasyModelBakedModelRenderer {
       EasyModelAnimationVariantFrame variantFrame,
       PoseStack poseStack,
       IntFunction<VertexConsumer> bufferProvider,
+      EasyModelTextureAtlas textureAtlas,
       int packedLight,
       int packedOverlay,
       int alpha,
@@ -1214,7 +1241,8 @@ public final class EasyModelBakedModelRenderer {
                 attackAmount,
                 playbackFrame.previousLoopOverride());
     VertexSinks sinks =
-        new VertexSinks(bufferProvider, poseStack, packedLight, packedOverlay, alpha);
+        new VertexSinks(
+            bufferProvider, textureAtlas, poseStack, packedLight, packedOverlay, alpha);
     float[] animationSample = ANIMATION_SAMPLE.get();
     for (BakedModelPart part : bakedModel.rootParts()) {
       renderPart(
@@ -1478,7 +1506,7 @@ public final class EasyModelBakedModelRenderer {
       return EasyModelPartTransform.NONE;
     }
 
-    ModelPartType part = modelPart.partType();
+    ModelPartType part = wingTypeByPosition(modelPart);
     boolean tailPart = modelPart.tailPart();
     EasyModelPartTransform baseTransform = null;
     if (clip != null) {
@@ -1663,12 +1691,11 @@ public final class EasyModelBakedModelRenderer {
   }
 
   private static boolean isMovementClip(ModelAnimationClip clip) {
-    String baseName = ModelAnimationClips.baseName(clip.name());
-    return ModelAnimationClips.WALK.equals(baseName) || ModelAnimationClips.SWIM.equals(baseName);
+    return clip.family() == ModelAnimationFamily.MOVEMENT;
   }
 
   private static boolean isAttackClip(ModelAnimationClip clip) {
-    return ModelAnimationClips.ATTACK.equals(ModelAnimationClips.baseName(clip.name()));
+    return clip.family() == ModelAnimationFamily.ATTACK;
   }
 
   private static void warnMissingClipOnce(BakedModel bakedModel, String clipName) {
@@ -1947,6 +1974,12 @@ public final class EasyModelBakedModelRenderer {
       float limbSwingAmount,
       float airborneAmount) {
     ModelBodyType bodyType = renderState.bodyType();
+    if (!animatesOnX(part, bodyType)
+        && !animatesOnY(tailPart, bodyType)
+        && !animatesOnZ(part, bodyType)) {
+      return noRotation();
+    }
+
     boolean quadruped = bodyType == ModelBodyType.QUADRUPED;
     ModelGaitType gait = renderState.animation().gait();
     float cadence = quadruped ? gait.cadenceScale() : 1.0f;
@@ -1964,13 +1997,10 @@ public final class EasyModelBakedModelRenderer {
     if (animatesOnY(tailPart, bodyType)) {
       return new EasyModelPartTransform(0.0f, swing * 0.75f, 0.0f);
     }
-    if (animatesOnZ(part, bodyType)) {
-      if (bodyType == ModelBodyType.WINGED) {
-        return wingTransform(part, airborneAmount, swing * airborneAmount);
-      }
-      return new EasyModelPartTransform(0.0f, 0.0f, wingSwing(part, swing));
+    if (bodyType == ModelBodyType.WINGED) {
+      return wingTransform(part, airborneAmount, swing * airborneAmount);
     }
-    return noRotation();
+    return new EasyModelPartTransform(0.0f, 0.0f, wingSwing(part, swing));
   }
 
   private static float walkRotationScale(
@@ -2013,12 +2043,10 @@ public final class EasyModelBakedModelRenderer {
       return new EasyModelPartTransform(0.0f, 0.0f, wingSwing(part, idleFlap));
     }
 
-    float breath = Mth.sin(ageInTicks * 0.12f) * IDLE_BREATH_ROTATION * idleStrength;
-    if (part == ModelPartType.BODY) {
-      return new EasyModelPartTransform(breath, 0.0f, 0.0f);
-    }
-    if (part == ModelPartType.HEAD) {
-      return new EasyModelPartTransform(breath * 0.5f, 0.0f, 0.0f);
+    if (part == ModelPartType.BODY || part == ModelPartType.HEAD) {
+      float breath = Mth.sin(ageInTicks * 0.12f) * IDLE_BREATH_ROTATION * idleStrength;
+      return new EasyModelPartTransform(
+          part == ModelPartType.BODY ? breath : breath * 0.5f, 0.0f, 0.0f);
     }
     if (animatesOnY(tailPart, bodyType)) {
       return new EasyModelPartTransform(
@@ -2076,6 +2104,17 @@ public final class EasyModelBakedModelRenderer {
         && (part == ModelPartType.LEFT_WING || part == ModelPartType.RIGHT_WING);
   }
 
+  private static ModelPartType wingTypeByPosition(BakedModelPart modelPart) {
+    ModelPartType partType = modelPart.partType();
+    float offsetX = modelPart.offset().x();
+    if (offsetX == 0.0f
+        || (partType != ModelPartType.LEFT_WING && partType != ModelPartType.RIGHT_WING)) {
+      return partType;
+    }
+
+    return offsetX < 0.0f ? ModelPartType.LEFT_WING : ModelPartType.RIGHT_WING;
+  }
+
   private static float wingSwing(ModelPartType part, float swing) {
     return part == ModelPartType.RIGHT_WING ? -swing : swing;
   }
@@ -2111,109 +2150,37 @@ public final class EasyModelBakedModelRenderer {
 
   private static void rotate(
       PoseStack poseStack, float xRotation, float yRotation, float zRotation) {
-    if (zRotation != 0.0f) {
-      poseStack.mulPose(Axis.ZP.rotation(zRotation));
-    }
-    if (yRotation != 0.0f) {
-      poseStack.mulPose(Axis.YP.rotation(yRotation));
-    }
-    if (xRotation != 0.0f) {
-      poseStack.mulPose(Axis.XP.rotation(xRotation));
+    if (xRotation != 0.0f || yRotation != 0.0f || zRotation != 0.0f) {
+      poseStack.mulPose(new Quaternionf().rotationZYX(zRotation, yRotation, xRotation));
     }
   }
 
   private static void renderCube(BakedModelCube cube, VertexSinks sinks) {
+    float[] values = cube.faces().normalsAndVertices();
+    if (values.length == 0) {
+      return;
+    }
+
     EasyModelVertexSink sink = sinks.sink(cube.textureIndex());
-    Vec3f position = cube.position();
-    Vec3f dimensions = cube.dimensions();
-    float x1 = position.x() * PIXEL;
-    float y1 = position.y() * PIXEL;
-    float z1 = position.z() * PIXEL;
-    float x2 = x1 + dimensions.x() * PIXEL;
-    float y2 = y1 + dimensions.y() * PIXEL;
-    float z2 = z1 + dimensions.z() * PIXEL;
-
-    float zNormalSign = normalSign(dimensions.x(), dimensions.y());
-    float xNormalSign = normalSign(dimensions.y(), dimensions.z());
-    float yNormalSign = normalSign(dimensions.x(), dimensions.z());
-
-    FaceUv southUv = uv(cube, ModelCubeFace.SOUTH);
-    FaceUv northUv = uv(cube, ModelCubeFace.NORTH);
-    FaceUv westUv = uv(cube, ModelCubeFace.WEST);
-    FaceUv eastUv = uv(cube, ModelCubeFace.EAST);
-    FaceUv upUv = uv(cube, ModelCubeFace.UP);
-    FaceUv downUv = uv(cube, ModelCubeFace.DOWN);
-
-    CubeFaceVisibility visibility = cube.faceVisibility();
-    if (visibility.isVisible(ModelCubeFace.SOUTH)) {
-      quad(sink, x1, y1, z2, x2, y1, z2, x2, y2, z2, x1, y2, z2, 0, 0, zNormalSign, southUv);
+    if (sink == null) {
+      return;
     }
-    if (visibility.isVisible(ModelCubeFace.NORTH)) {
-      quad(sink, x2, y1, z1, x1, y1, z1, x1, y2, z1, x2, y2, z1, 0, 0, -zNormalSign, northUv);
-    }
-    if (visibility.isVisible(ModelCubeFace.EAST)) {
-      quad(sink, x1, y1, z1, x1, y1, z2, x1, y2, z2, x1, y2, z1, -xNormalSign, 0, 0, eastUv);
-    }
-    if (visibility.isVisible(ModelCubeFace.WEST)) {
-      quad(sink, x2, y1, z2, x2, y1, z1, x2, y2, z1, x2, y2, z2, xNormalSign, 0, 0, westUv);
-    }
-    if (visibility.isVisible(ModelCubeFace.UP)) {
-      quad(sink, x1, y1, z1, x2, y1, z1, x2, y1, z2, x1, y1, z2, 0, -yNormalSign, 0, upUv);
-    }
-    if (visibility.isVisible(ModelCubeFace.DOWN)) {
-      quad(sink, x1, y2, z2, x2, y2, z2, x2, y2, z1, x1, y2, z1, 0, yNormalSign, 0, downUv);
-    }
-  }
 
-  static float normalSign(float firstOtherDimension, float secondOtherDimension) {
-    return (firstOtherDimension < 0.0f) == (secondOtherDimension < 0.0f) ? 1.0f : -1.0f;
-  }
-
-  private static FaceUv uv(BakedModelCube cube, ModelCubeFace face) {
-    return cube.faceUvs().uv(face);
-  }
-
-  private static void quad(
-      EasyModelVertexSink sink,
-      float x1,
-      float y1,
-      float z1,
-      float x2,
-      float y2,
-      float z2,
-      float x3,
-      float y3,
-      float z3,
-      float x4,
-      float y4,
-      float z4,
-      float normalX,
-      float normalY,
-      float normalZ,
-      FaceUv uv) {
-    sink.vertex(x1, y1, z1, cornerU(uv, 0), cornerV(uv, 0), normalX, normalY, normalZ);
-    sink.vertex(x2, y2, z2, cornerU(uv, 1), cornerV(uv, 1), normalX, normalY, normalZ);
-    sink.vertex(x3, y3, z3, cornerU(uv, 2), cornerV(uv, 2), normalX, normalY, normalZ);
-    sink.vertex(x4, y4, z4, cornerU(uv, 3), cornerV(uv, 3), normalX, normalY, normalZ);
-  }
-
-  static float cornerU(FaceUv uv, int vertexIndex) {
-    return switch ((vertexIndex + uv.clockwiseQuarterTurns()) & 3) {
-      case 0, 3 -> uv.maxU();
-      default -> uv.minU();
-    };
-  }
-
-  static float cornerV(FaceUv uv, int vertexIndex) {
-    return switch ((vertexIndex + uv.clockwiseQuarterTurns()) & 3) {
-      case 0, 1 -> uv.minV();
-      default -> uv.maxV();
-    };
+    sink.beginCube();
+    int index = 0;
+    while (index < values.length) {
+      sink.beginFace(values[index++], values[index++], values[index++]);
+      for (int vertex = 0; vertex < BakedCubeFaces.VERTICES_PER_FACE; vertex++) {
+        sink.vertex(
+            values[index++], values[index++], values[index++], values[index++], values[index++]);
+      }
+    }
   }
 
   private static final class VertexSinks {
 
     private final IntFunction<VertexConsumer> bufferProvider;
+    private final EasyModelTextureAtlas textureAtlas;
     private final PoseStack poseStack;
     private final int packedLight;
     private final int packedOverlay;
@@ -2223,11 +2190,13 @@ public final class EasyModelBakedModelRenderer {
 
     private VertexSinks(
         IntFunction<VertexConsumer> bufferProvider,
+        EasyModelTextureAtlas textureAtlas,
         PoseStack poseStack,
         int packedLight,
         int packedOverlay,
         int alpha) {
       this.bufferProvider = bufferProvider;
+      this.textureAtlas = textureAtlas;
       this.poseStack = poseStack;
       this.packedLight = packedLight;
       this.packedOverlay = packedOverlay;
@@ -2236,13 +2205,17 @@ public final class EasyModelBakedModelRenderer {
 
     private EasyModelVertexSink sink(int textureIndex) {
       if (this.lastSink == null || textureIndex != this.lastTextureIndex) {
+        VertexConsumer vertexConsumer = this.bufferProvider.apply(textureIndex);
         this.lastSink =
-            new EasyModelVertexSink(
-                this.bufferProvider.apply(textureIndex),
-                this.poseStack,
-                this.packedLight,
-                this.packedOverlay,
-                this.alpha);
+            vertexConsumer == null
+                ? null
+                : new EasyModelVertexSink(
+                    vertexConsumer,
+                    this.poseStack,
+                    this.packedLight,
+                    this.packedOverlay,
+                    this.alpha,
+                    this.textureAtlas.region(textureIndex));
         this.lastTextureIndex = textureIndex;
       }
       return this.lastSink;

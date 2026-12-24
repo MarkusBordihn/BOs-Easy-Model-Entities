@@ -21,6 +21,8 @@ package de.markusbordihn.easymodelentities.client.render;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.util.ARGB;
+import org.joml.Vector3f;
 
 final class EasyModelVertexSink {
 
@@ -28,33 +30,48 @@ final class EasyModelVertexSink {
   private final PoseStack poseStack;
   private final int packedLight;
   private final int packedOverlay;
-  private final int alpha;
+  private final int color;
+  private final EasyModelTextureRegion textureRegion;
+  private final Vector3f position = new Vector3f();
+  private final Vector3f normal = new Vector3f();
+  private PoseStack.Pose pose;
 
   EasyModelVertexSink(
       VertexConsumer vertexConsumer,
       PoseStack poseStack,
       int packedLight,
       int packedOverlay,
-      int alpha) {
+      int alpha,
+      EasyModelTextureRegion textureRegion) {
     this.vertexConsumer = vertexConsumer;
     this.poseStack = poseStack;
     this.packedLight = packedLight;
     this.packedOverlay = packedOverlay;
-    this.alpha = alpha;
+    this.color = ARGB.white(alpha);
+    this.textureRegion = textureRegion;
   }
 
-  void vertex(
-      float x, float y, float z, float u, float v, float normalX, float normalY, float normalZ) {
-    if (this.vertexConsumer == null) {
-      return;
-    }
+  void beginCube() {
+    this.pose = this.poseStack.last();
+  }
 
-    PoseStack.Pose pose = this.poseStack.last();
-    this.vertexConsumer.addVertex(pose.pose(), x, y, z);
-    this.vertexConsumer.setColor(255, 255, 255, this.alpha);
-    this.vertexConsumer.setUv(u, v);
-    this.vertexConsumer.setOverlay(this.packedOverlay);
-    this.vertexConsumer.setLight(this.packedLight);
-    this.vertexConsumer.setNormal(pose, normalX, normalY, normalZ);
+  void beginFace(float x, float y, float z) {
+    this.pose.transformNormal(x, y, z, this.normal);
+  }
+
+  void vertex(float x, float y, float z, float u, float v) {
+    this.pose.pose().transformPosition(x, y, z, this.position);
+    this.vertexConsumer.addVertex(
+        this.position.x(),
+        this.position.y(),
+        this.position.z(),
+        this.color,
+        this.textureRegion.uOffset() + u * this.textureRegion.uScale(),
+        this.textureRegion.vOffset() + v * this.textureRegion.vScale(),
+        this.packedOverlay,
+        this.packedLight,
+        this.normal.x(),
+        this.normal.y(),
+        this.normal.z());
   }
 }

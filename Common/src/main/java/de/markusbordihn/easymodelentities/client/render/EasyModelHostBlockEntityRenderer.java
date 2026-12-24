@@ -32,6 +32,7 @@ import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 public class EasyModelHostBlockEntityRenderer<T extends EasyModelHostBlockEntity>
@@ -99,5 +100,10 @@ public class EasyModelHostBlockEntityRenderer<T extends EasyModelHostBlockEntity
   @Override
   public boolean shouldRenderOffScreen() {
     return true;
+  }
+
+  // Overrides the NeoForge IBlockEntityRendererExtension, which Common cannot see.
+  public AABB getRenderBoundingBox(T blockEntity) {
+    return EasyModelBlockEntityRenderBackend.renderBounds(blockEntity);
   }
 }

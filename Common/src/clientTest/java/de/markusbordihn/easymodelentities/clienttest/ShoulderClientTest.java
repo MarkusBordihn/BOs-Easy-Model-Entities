@@ -31,11 +31,11 @@ class ShoulderClientTest extends ClientTestBase {
 
   private static final String PERCHED_SPARROW =
       "easy_model_entities_examples:entity/perched_sparrow";
+  private static final String PERCHED_SPARROW_HOST_TYPE = "easy_model_entities:static_entity";
   private static final double BEHIND_CAMERA_Z = 20.5;
   private static final double FALL_HEIGHT = 3.0;
-  private static final long VISIBLE_CHANGE_PIXELS = 500;
+  private static final long VISIBLE_CHANGE_PIXELS = 300;
   private static final long SYNC_TICKS = 5;
-  private static final long LANDING_TICKS = 20;
   private static final double SHOULDER_OFFSET_UP = 0.25;
   private static final double SHOULDER_OFFSET_DOWN = -0.25;
   private static final int SKY_DRIFT_PIXEL_TOLERANCE = 32;
@@ -61,9 +61,17 @@ class ShoulderClientTest extends ClientTestBase {
     return client.retainFrame();
   }
 
+  private static void seatModelOnShoulder() {
+    client.runCommand(COMMAND + "shoulder sit entity " + MODELS + " @s");
+    client.await(Until.playerShoulder(PERCHED_SPARROW_HOST_TYPE));
+    client.await(Until.ticksElapsed(SHOULDER_GUARD_TICKS));
+  }
+
   private static void dropModelsFromShoulder() {
     client.teleport(MODEL_X, MODEL_Y + FALL_HEIGHT, MODEL_Z);
-    client.await(Until.ticksElapsed(LANDING_TICKS));
+    client.await(Until.playerShoulderEmpty());
+    client.await(Until.onGround());
+    client.await(Until.ticksElapsed(RENDER_TICKS));
     moveModelsBehindCamera();
   }
 
@@ -71,8 +79,7 @@ class ShoulderClientTest extends ClientTestBase {
     String playerOnlyFrame = client.retainFrame();
     client.runCommand(
         COMMAND + "shoulder offset set entity " + MODELS + " 0 " + shoulderOffsetY + " 0");
-    client.runCommand(COMMAND + "shoulder sit entity " + MODELS + " @s");
-    client.await(Until.ticksElapsed(SHOULDER_GUARD_TICKS));
+    seatModelOnShoulder();
     CaptureCrop seatedBounds =
         changedBoundsSince(playerOnlyFrame, SKY_DRIFT_PIXEL_TOLERANCE).orElseThrow();
     client.saveScreenshot(screenshotName);
@@ -100,14 +107,13 @@ class ShoulderClientTest extends ClientTestBase {
     String playerOnlyFrame = preparePlayerFrontView();
     client.saveScreenshot("shoulder_empty");
 
-    client.runCommand(COMMAND + "shoulder sit entity " + MODELS + " @s");
-    client.await(Until.ticksElapsed(SHOULDER_GUARD_TICKS));
-    long seatedPixels = changedPixelsSince(playerOnlyFrame);
+    seatModelOnShoulder();
+    long seatedPixels = changedPixelsAboveArmsSince(playerOnlyFrame, SKY_DRIFT_PIXEL_TOLERANCE);
     String seatedFrame = client.retainFrame();
     client.saveScreenshot("shoulder_seated");
 
     dropModelsFromShoulder();
-    long droppedPixels = changedPixelsSince(seatedFrame);
+    long droppedPixels = changedPixelsAboveArmsSince(seatedFrame, SKY_DRIFT_PIXEL_TOLERANCE);
     client.saveScreenshot("shoulder_dropped");
 
     assertTrue(seatedPixels > VISIBLE_CHANGE_PIXELS, "model not on shoulder: " + seatedPixels);
