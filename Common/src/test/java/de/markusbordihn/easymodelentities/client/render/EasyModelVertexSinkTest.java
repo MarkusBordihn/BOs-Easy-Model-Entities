@@ -19,35 +19,81 @@
 
 package de.markusbordihn.easymodelentities.client.render;
 
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.math.Axis;
+import de.markusbordihn.easymodelentities.client.render.RecordingVertexConsumer.Vertex;
+import net.minecraft.util.ARGB;
+import org.joml.Vector3f;
+import org.joml.Vector4f;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.mockito.Answers;
 
 class EasyModelVertexSinkTest {
 
-  @Test
-  void forwardsPackedLightAndOverlay() {
-    VertexConsumer vertexConsumer = mock(VertexConsumer.class, Answers.RETURNS_SELF);
-    EasyModelVertexSink sink =
-        new EasyModelVertexSink(vertexConsumer, new PoseStack(), 0x00120034, 0x00560078, 255);
-    sink.vertex(1.0f, 2.0f, 3.0f, 0.25f, 0.75f, 0.0f, 1.0f, 0.0f);
+  private static Vertex write(PoseStack poseStack, int alpha) {
+    return write(poseStack, alpha, EasyModelTextureRegion.FULL);
+  }
 
-    verify(vertexConsumer).setLight(0x00120034);
-    verify(vertexConsumer).setOverlay(0x00560078);
-    verify(vertexConsumer).setColor(255, 255, 255, 255);
+  private static Vertex write(
+      PoseStack poseStack, int alpha, EasyModelTextureRegion textureRegion) {
+    RecordingVertexConsumer vertexConsumer = new RecordingVertexConsumer();
+    EasyModelVertexSink sink =
+        new EasyModelVertexSink(
+            vertexConsumer, poseStack, 0x00120034, 0x00560078, alpha, textureRegion);
+    sink.beginCube();
+    sink.beginFace(0.0f, 1.0f, 0.0f);
+    sink.vertex(1.0f, 2.0f, 3.0f, 0.25f, 0.75f);
+    return vertexConsumer.vertices().get(0);
   }
 
   @Test
-  void forwardsAlpha() {
-    VertexConsumer vertexConsumer = mock(VertexConsumer.class, Answers.RETURNS_SELF);
-    EasyModelVertexSink sink =
-        new EasyModelVertexSink(vertexConsumer, new PoseStack(), 0x00120034, 0x00560078, 102);
-    sink.vertex(1.0f, 2.0f, 3.0f, 0.25f, 0.75f, 0.0f, 1.0f, 0.0f);
+  void mapsTextureCoordinatesIntoTheRegion() {
+    Vertex vertex =
+        write(new PoseStack(), 255, new EasyModelTextureRegion(0.5f, 0.25f, 0.25f, 0.5f));
 
-    verify(vertexConsumer).setColor(255, 255, 255, 102);
+    assertEquals(0.5625f, vertex.u());
+    assertEquals(0.625f, vertex.v());
+  }
+
+  @Test
+  void forwardsPackedLightAndOverlay() {
+    Vertex vertex = write(new PoseStack(), 255);
+
+    assertEquals(0x00120034, vertex.packedLight());
+    assertEquals(0x00560078, vertex.packedOverlay());
+    assertEquals(0.25f, vertex.u());
+    assertEquals(0.75f, vertex.v());
+  }
+
+  @Test
+  @DisplayName("The alpha value fades a white vertex")
+  void forwardsAlpha() {
+    assertEquals(ARGB.color(102, 255, 255, 255), write(new PoseStack(), 102).color());
+    assertEquals(ARGB.color(255, 255, 255, 255), write(new PoseStack(), 255).color());
+  }
+
+  @Test
+  @DisplayName("A stretched part keeps normals of length one")
+  void transformsPositionAndNormalWithThePose() {
+    PoseStack poseStack = new PoseStack();
+    poseStack.translate(4.0f, 5.0f, 6.0f);
+    poseStack.mulPose(Axis.ZP.rotation(0.4f));
+    poseStack.mulPose(Axis.YP.rotation(0.7f));
+    poseStack.mulPose(Axis.XP.rotation(1.1f));
+    poseStack.scale(1.0f, 2.0f, 3.0f);
+    Vector4f position = poseStack.last().pose().transform(new Vector4f(1.0f, 2.0f, 3.0f, 1.0f));
+    Vector3f normal =
+        poseStack.last().normal().transform(new Vector3f(0.0f, 1.0f, 0.0f)).normalize();
+
+    Vertex vertex = write(poseStack, 255);
+
+    assertEquals(position.x(), vertex.x(), 0.0001f);
+    assertEquals(position.y(), vertex.y(), 0.0001f);
+    assertEquals(position.z(), vertex.z(), 0.0001f);
+    assertEquals(normal.x(), vertex.normalX(), 0.0001f);
+    assertEquals(normal.y(), vertex.normalY(), 0.0001f);
+    assertEquals(normal.z(), vertex.normalZ(), 0.0001f);
   }
 }

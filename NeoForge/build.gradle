@@ -63,6 +63,7 @@ sourceSets.main.resources { srcDir 'src/generated/resources' }
 
 dependencies {
   compileOnly project(":Common")
+  compileOnly "mezz.jei:jei-${minecraft_version}-common-api:${jei_version}"
 }
 
 // NeoGradle compiles the game, but we don't want to add our common code to the game's code

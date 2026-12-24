@@ -46,12 +46,15 @@ class ScarecrowClientTest extends ClientTestBase {
   private static final double TUB_VIEW_HEIGHT = 0.5;
   private static final float TUB_VIEW_YAW = 45.0f;
   private static final float TUB_VIEW_PITCH = 40.0f;
+  private static final double UPPER_PART_VIEW_DISTANCE = 1.5;
+  private static final float UPPER_PART_VIEW_PITCH = -25.0f;
   private static final String SCARECROW_TARGET =
       "block " + SCARECROW_X + " " + SCARECROW_Y + " " + SCARECROW_Z;
   private static final String OTHER_TEXTURE =
       "easy_model_entities_examples:textures/entity/stone_crawler.png";
   private static final long VISIBLE_MODEL_PIXELS = 500;
   private static final long GLOWING_CROW_PIXELS = 100;
+  private static final int VIGNETTE_FADE_PIXEL_TOLERANCE = 48;
   private static final long SYNC_TICKS = 5;
   private static final List<SideView> SIDE_VIEWS =
       List.of(
@@ -87,6 +90,23 @@ class ScarecrowClientTest extends ClientTestBase {
         TUB_VIEW_PITCH);
     client.await(Until.ticksElapsed(RENDER_TICKS));
     client.saveScreenshot("tub");
+  }
+
+  @Test
+  @DisplayName("The scarecrow stays visible when its block is below the screen")
+  void staysVisibleWithItsBlockOffScreen() {
+    buildPlatform();
+    client.teleport(
+        MODEL_X, MODEL_Y, MODEL_Z - UPPER_PART_VIEW_DISTANCE, 0, UPPER_PART_VIEW_PITCH);
+    client.await(Until.ticksElapsed(RENDER_TICKS));
+    String emptyFrame = client.retainFrame();
+
+    this.placeScarecrow();
+    client.await(Until.ticksElapsed(RENDER_TICKS));
+    client.saveScreenshot("upper_part");
+
+    long modelPixels = changedPixelsSince(emptyFrame, VIGNETTE_FADE_PIXEL_TOLERANCE);
+    assertTrue(modelPixels > VISIBLE_MODEL_PIXELS, "upper part not rendered: " + modelPixels);
   }
 
   @Test

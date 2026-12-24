@@ -23,6 +23,7 @@ import de.markusbordihn.easymodelentities.api.EasyModelRenderable;
 import de.markusbordihn.easymodelentities.api.data.EasyModelAnimationSetting;
 import de.markusbordihn.easymodelentities.api.data.EasyModelDisplaySettings;
 import de.markusbordihn.easymodelentities.api.data.EasyModelTextureSetting;
+import de.markusbordihn.easymodelentities.client.render.EasyModelBlockEntityRenderBackend;
 import de.markusbordihn.easymodelentities.data.profile.EasyModelEntityProfile;
 import de.markusbordihn.easymodelentities.data.profile.ModelBodyType;
 import de.markusbordihn.easymodelentities.data.profile.ModelType;
@@ -51,6 +52,7 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.phys.AABB;
 
 public abstract class EasyModelHostBlockEntity extends BlockEntity implements EasyModelRenderable {
 
@@ -306,6 +308,14 @@ public abstract class EasyModelHostBlockEntity extends BlockEntity implements Ea
 
   public EasyModelRuntimeContract getEasyModelRuntimeContract() {
     return this.runtimeContract;
+  }
+
+  public AABB getRenderBoundingBox() {
+    if (this.level == null || !this.level.isClientSide()) {
+      return new AABB(this.worldPosition);
+    }
+
+    return EasyModelBlockEntityRenderBackend.renderBounds(this);
   }
 
   protected EasyModelRuntimeContract fallbackRuntimeContract(

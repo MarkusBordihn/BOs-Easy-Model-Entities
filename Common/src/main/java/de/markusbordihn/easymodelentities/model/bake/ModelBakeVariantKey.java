@@ -21,6 +21,8 @@ package de.markusbordihn.easymodelentities.model.bake;
 
 import de.markusbordihn.easymodelentities.data.model.bake.ModelCacheKey;
 import de.markusbordihn.easymodelentities.data.profile.ModelBodyType;
+import de.markusbordihn.easymodelentities.data.renderprofile.ModelAddOn;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import net.minecraft.resources.Identifier;
@@ -29,12 +31,14 @@ record ModelBakeVariantKey(
     ModelCacheKey cacheKey,
     ModelBodyType bodyType,
     Identifier texture,
-    Map<Integer, Identifier> textures) {
+    Map<Integer, Identifier> textures,
+    List<ModelAddOn> addOns) {
 
   ModelBakeVariantKey {
     Objects.requireNonNull(cacheKey, "cacheKey");
     Objects.requireNonNull(bodyType, "bodyType");
     Objects.requireNonNull(texture, "texture");
     textures = Map.copyOf(Objects.requireNonNull(textures, "textures"));
+    addOns = List.copyOf(Objects.requireNonNull(addOns, "addOns"));
   }
 }
